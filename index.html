@@ -1,0 +1,1996 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0f19">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <title>RF Rx Budget & Spur Analyzer — Plan de Fréquence, Mixers & Cascade</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f1f5f9;
+        }
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; margin: 0; 
+        }
+        input[type=number] { -moz-appearance: textfield; }
+
+        .rf-grid-bg {
+            background-size: 22px 22px;
+            background-image: 
+                linear-gradient(to right, rgba(51, 65, 85, 0.22) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(51, 65, 85, 0.22) 1px, transparent 1px);
+        }
+        .glow-pass { box-shadow: 0 0 22px rgba(16, 185, 129, 0.24); }
+        .glow-fail { box-shadow: 0 0 22px rgba(239, 68, 68, 0.34); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-cyan-500/30">
+
+    <!-- EN-TÊTE -->
+    <header class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                    <i class="fa-solid fa-wave-square text-white text-lg"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">RF Rx Budget & Spur Analyzer</h1>
+                        <span class="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full">Plan de Fréquence & Spurs</span>
+                    </div>
+                    <p class="text-xs text-slate-400">Bilan de liaison Rx, Mixers Up/Downconverter, Spurs In-Band / Out-of-Band & Régulation AGC</p>
+                </div>
+            </div>
+
+            <!-- Presets & Import/Export -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center bg-slate-800/90 border border-slate-700 rounded-lg p-1 gap-1">
+                    <span class="text-xs text-slate-400 px-2 hidden lg:inline"><i class="fa-solid fa-layer-group mr-1 text-cyan-400"></i>Exemples :</span>
+                    <button onclick="loadPreset('sub6_pass')" class="px-2.5 py-1 text-xs font-medium rounded-md hover:bg-slate-700 text-emerald-300 transition" title="Chaîne propre sans spur In-Band">
+                        Sub-6 GHz (PASS)
+                    </button>
+                    <button onclick="loadPreset('spur_fail')" class="px-2.5 py-1 text-xs font-medium rounded-md hover:bg-slate-700 text-rose-300 transition" title="Démonstration d'un spur 2x2 tombant dans la bande IF">
+                        Spur In-Band (FAIL)
+                    </button>
+                    <button onclick="loadPreset('dual_conv')" class="px-2.5 py-1 text-xs font-medium rounded-md hover:bg-slate-700 text-indigo-300 transition" title="Architecture Upconverter puis Downconverter">
+                        Double Conv. Up/Down
+                    </button>
+                    <button onclick="loadPreset('lora_868')" class="px-2.5 py-1 text-xs font-medium rounded-md hover:bg-slate-700 text-slate-200 transition">
+                        IoT LoRa 868 MHz
+                    </button>
+                </div>
+
+                <button onclick="exportJSON()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 transition" title="Exporter en JSON">
+                    <i class="fa-solid fa-download text-cyan-400"></i>
+                    <span class="hidden sm:inline">Exporter</span>
+                </button>
+                <label class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition" title="Importer JSON">
+                    <i class="fa-solid fa-upload text-amber-400"></i>
+                    <span class="hidden sm:inline">Importer</span>
+                    <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="importJSON(event)">
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- CONTENU PRINCIPAL -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-5 space-y-5">
+
+        <!-- 1. BANDEAU GÉANT SYSTEM PASS / FAIL + DIAGNOSTIC INTELLIGENT -->
+        <section id="globalStatusBanner" class="rounded-xl p-4 sm:p-5 border transition-all duration-300 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-4">
+                <div id="globalStatusIcon" class="w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="globalStatusTitle" class="text-xl sm:text-2xl font-extrabold tracking-tight">SYSTEM PASS</span>
+                        <span id="globalStatusScoreBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-black/25">6 / 6 Critères Validés</span>
+                    </div>
+                    <div id="globalStatusAdvice" class="text-xs sm:text-sm mt-1 opacity-95 font-medium">
+                        Tous les paramètres RF, niveaux ADC et produits d'intermodulation Mixer respectent le cahier des charges.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Indicateurs Clés Synthétiques -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0 font-mono">
+                <div class="bg-black/25 rounded-lg px-3 py-2 border border-white/10">
+                    <div class="text-[10px] uppercase opacity-75">NF Total</div>
+                    <div id="kpi_nf" class="text-sm font-bold">2.45 dB</div>
+                </div>
+                <div class="bg-black/25 rounded-lg px-3 py-2 border border-white/10">
+                    <div class="text-[10px] uppercase opacity-75">Sensibilité</div>
+                    <div id="kpi_sens" class="text-sm font-bold">-91.5 dBm</div>
+                </div>
+                <div class="bg-black/25 rounded-lg px-3 py-2 border border-white/10">
+                    <div class="text-[10px] uppercase opacity-75">Gain Total</div>
+                    <div id="kpi_gain" class="text-sm font-bold">+42.0 dB</div>
+                </div>
+                <div class="bg-black/25 rounded-lg px-3 py-2 border border-white/10">
+                    <div class="text-[10px] uppercase opacity-75">Entrée ADC</div>
+                    <div id="kpi_adc" class="text-sm font-bold">-8.0 dBm</div>
+                </div>
+                <div class="bg-black/25 rounded-lg px-3 py-2 border border-white/10 col-span-2 sm:col-span-1">
+                    <div class="text-[10px] uppercase opacity-75">Pire Spur In-Band</div>
+                    <div id="kpi_spur" class="text-sm font-bold">Aucun</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. SCHÉMA SYNOPTIQUE HORIZONTAL (FRÉQUENCES + PUISSANCES + NF) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+            <div class="px-4 py-2.5 bg-slate-800/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-diagram-project text-cyan-400 text-sm"></i>
+                    <h2 class="text-sm font-semibold text-slate-200">Synoptique Physique & Translation de Fréquence</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 font-mono">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-400"></span> Fréquence porteuse (MHz)</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400"></span> Signal utile (dBm)</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> NF cumulé (dB)</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-purple-400"></span> Numérique (Post-ADC)</span>
+                </div>
+            </div>
+            
+            <div id="blockDiagramContainer" class="p-4 sm:p-5 rf-grid-bg overflow-x-auto flex items-center gap-1.5 min-h-[195px]">
+                <!-- Généré dynamiquement -->
+            </div>
+        </section>
+
+        <!-- 3. GRILLE PRINCIPALE : GAUCHE (PLAN FRÉQUENCE + CRITÈRES + AGC) | DROITE (ÉTAGES + MIXER SPUR ANALYZER + GRAPHIQUES) -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+            <!-- COLONNE GAUCHE (4 cols) -->
+            <div class="xl:col-span-4 space-y-5">
+
+                <!-- PLAN DE FRÉQUENCE & SIGNAL D'ENTRÉE -->
+                <div class="bg-slate-900 border border-indigo-500/30 rounded-xl p-4 shadow-lg">
+                    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+                        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-satellite-dish text-indigo-400"></i>
+                            Plan de Fréquence & Signal Entrée
+                        </h3>
+                        <span class="text-[11px] font-mono text-slate-400">290 K • 50 Ω</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-indigo-300 font-medium mb-1">Fréquence RF f<sub>RF</sub> (MHz)</label>
+                            <input type="number" step="1" min="0.1" id="sys_freq_rf" oninput="updateSystemParam('freq_rf', this.value)"
+                                class="w-full bg-slate-800 border border-indigo-500/40 focus:border-indigo-400 rounded-lg px-2.5 py-1.5 text-xs font-mono text-indigo-200 font-bold outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Bande Passante BW (MHz)</label>
+                            <input type="number" step="0.1" min="0.001" id="sys_bw" oninput="updateSystemParam('bw', this.value)"
+                                class="w-full bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Signal Utile P<sub>in,min</sub> (dBm)</label>
+                            <input type="number" step="0.5" id="sys_pin" oninput="updateSystemParam('pin', this.value)"
+                                class="w-full bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1" title="Signal fort / bloqueur pour tester saturation & spurs">Signal Fort P<sub>in,max</sub> (dBm)</label>
+                            <input type="number" step="0.5" id="sys_pin_max" oninput="updateSystemParam('pin_max', this.value)"
+                                class="w-full bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-300 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">SNR Min Démod. (dB)</label>
+                            <input type="number" step="0.5" id="sys_snr_req" oninput="updateSystemParam('snr_req', this.value)"
+                                class="w-full bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1" title="Puissance max admissible à l'entrée de l'ADC">ADC Full Scale (dBm)</label>
+                            <input type="number" step="0.5" id="sys_adc_fs" oninput="updateSystemParam('adc_fs', this.value)"
+                                class="w-full bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-purple-300 outline-none">
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs font-mono text-slate-400">
+                        <span>Plancher bruit thermique N<sub>th</sub> :</span>
+                        <span id="thermalNoiseDisplay" class="text-cyan-400 font-semibold">-101.0 dBm</span>
+                    </div>
+                </div>
+
+                <!-- CRITÈRES SYSTEM PASS / FAIL (6 CRITÈRES DONT SPURS IN-BAND) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg">
+                    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+                        <h3 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-clipboard-check text-emerald-400"></i>
+                            Critères System Pass / Fail
+                        </h3>
+                        <span class="text-[11px] text-slate-400">Seuils éditables</span>
+                    </div>
+                    <div class="space-y-2.5" id="criteriaListContainer">
+                        <!-- Généré dynamiquement -->
+                    </div>
+                </div>
+
+                <!-- PANNEAU RÉGULATION DE GAIN (AGC & ATTÉNUATEURS) -->
+                <div class="bg-slate-900 border border-cyan-500/30 rounded-xl p-4 shadow-lg">
+                    <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-800">
+                        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-sliders text-cyan-400"></i>
+                            Régulation de Gain (AGC)
+                        </h3>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300">Temps réel</span>
+                    </div>
+                    <div id="agcControlsContainer" class="space-y-2.5">
+                        <!-- Généré dynamiquement -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- COLONNE DROITE (8 cols) -->
+            <div class="xl:col-span-8 space-y-5">
+
+                <!-- SECTION DÉDIÉE : SYNTHÉTISEUR MIXER UP/DOWN & ANALYSEUR DE SPURS -->
+                <section id="mixerAnalyzerSection" class="bg-slate-900 border border-indigo-500/40 rounded-xl shadow-xl overflow-hidden">
+                    <div class="px-4 py-3 bg-gradient-to-r from-indigo-950/90 via-slate-900 to-slate-900 border-b border-indigo-500/30 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <div class="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
+                                <i class="fa-solid fa-shuffle text-xs"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                    Synthétiseur Mixer (Up / Downconverter) & Analyse des Spurs
+                                </h3>
+                                <p class="text-[11px] text-slate-400">Calcul des fréquences images et produits m·f<sub>RF</sub> ± n·f<sub>LO</sub> (In-Band vs Out-of-Band)</p>
+                            </div>
+                        </div>
+
+                        <!-- Sélecteur d'étage Mixer actif (si plusieurs mixers dans la chaîne) -->
+                        <div id="mixerSelectorContainer" class="flex items-center gap-2">
+                            <!-- Généré dynamiquement -->
+                        </div>
+                    </div>
+
+                    <div id="mixerAnalyzerBody" class="p-4 space-y-4">
+                        <!-- Contenu généré dynamiquement -->
+                    </div>
+                </section>
+
+                <!-- TABLEAU DES ÉTAGES DE LA CHAÎNE RX -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-lg overflow-hidden">
+                    <div class="px-4 py-3 bg-slate-800/60 border-b border-slate-800 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-microchip text-cyan-400"></i>
+                                <h3 class="text-sm font-semibold text-slate-200">Composants de la Chaîne de Réception</h3>
+                                <span id="stageCountBadge" class="px-2 py-0.5 text-xs font-mono bg-slate-700 text-slate-300 rounded-full">9 étages</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400">Cliquez sur un Mixer pour inspecter ses spurs</span>
+                        </div>
+
+                        <!-- Barre d'ajout rapide de composants -->
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span class="text-[11px] text-slate-400 mr-1">Ajouter :</span>
+                            <button onclick="addStage('Connecteur')" class="px-2 py-1 bg-slate-700/60 hover:bg-slate-700 text-slate-200 border border-slate-600/60 rounded-md text-[11px] font-medium transition">+ Connecteur</button>
+                            <button onclick="addStage('PCB Loss')" class="px-2 py-1 bg-slate-700/60 hover:bg-slate-700 text-slate-200 border border-slate-600/60 rounded-md text-[11px] font-medium transition">+ PCB Loss</button>
+                            <button onclick="addStage('Filtre RF/IF')" class="px-2 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 rounded-md text-[11px] font-medium transition">+ Filtre RF/IF</button>
+                            <button onclick="addStage('LNA')" class="px-2 py-1 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 rounded-md text-[11px] font-medium transition">+ LNA</button>
+                            <button onclick="addStage('Atténuateur Ana')" class="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-md text-[11px] font-medium transition">+ Attén. Ana</button>
+                            <button onclick="addStage('Mixer')" class="px-2 py-1 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 rounded-md text-[11px] font-semibold transition">+ Mixer Up/Down</button>
+                            <button onclick="addStage('VGA / Ampli IF')" class="px-2 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-md text-[11px] font-medium transition">+ VGA / IF</button>
+                            <button onclick="addStage('ADC')" class="px-2 py-1 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 rounded-md text-[11px] font-medium transition">+ ADC</button>
+                            <button onclick="addStage('Atténuateur Num')" class="px-2 py-1 bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 rounded-md text-[11px] font-medium transition">+ Attén. Num</button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-950/70 text-[11px] font-mono uppercase text-slate-400 border-b border-slate-800">
+                                    <th class="py-2.5 px-2 text-center w-8">#</th>
+                                    <th class="py-2.5 px-1.5 text-center w-8" title="Activer / Bypass">On</th>
+                                    <th class="py-2.5 px-2 min-w-[165px]">Composant & Type</th>
+                                    <th class="py-2.5 px-2 text-right w-20">Gain/Perte<br><span class="text-[9px] text-slate-500">(dB)</span></th>
+                                    <th class="py-2.5 px-2 text-right w-16">NF<br><span class="text-[9px] text-slate-500">(dB)</span></th>
+                                    <th class="py-2.5 px-2 text-right w-20">OP1dB<br><span class="text-[9px] text-slate-500">(dBm)</span></th>
+                                    <th class="py-2.5 px-2 text-right bg-slate-900/90 border-l border-slate-800">f<sub>sortie</sub><br><span class="text-[9px] text-indigo-400">(MHz)</span></th>
+                                    <th class="py-2.5 px-2 text-right bg-slate-900/90">Gain Cum.<br><span class="text-[9px] text-cyan-400">(dB)</span></th>
+                                    <th class="py-2.5 px-2 text-right bg-slate-900/90">NF Cum.<br><span class="text-[9px] text-amber-400">(dB)</span></th>
+                                    <th class="py-2.5 px-2 text-right bg-slate-900/90">P<sub>sortie</sub><br><span class="text-[9px] text-emerald-400">(dBm)</span></th>
+                                    <th class="py-2.5 px-2 text-right bg-slate-900/90">Marge Sat.<br><span class="text-[9px] text-slate-400">(dB)</span></th>
+                                    <th class="py-2.5 px-2 text-center w-20">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="stagesTableBody" class="divide-y divide-slate-800/70 text-xs">
+                                <!-- Généré dynamiquement -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- GRAPHIQUES PROFIL DE PUISSANCE & NF -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col">
+                        <div class="mb-2">
+                            <h4 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-cyan-400"></i>
+                                Profil de Puissance & Marge OP1dB
+                            </h4>
+                            <p class="text-[11px] text-slate-400">Signal utile, Bloqueur (P<sub>in,max</sub>) et plafond OP1dB par étage</p>
+                        </div>
+                        <div id="powerChartContainer" class="flex-1 w-full min-h-[230px]"></div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col">
+                        <div class="mb-2">
+                            <h4 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-area text-amber-400"></i>
+                                Gain Cumulé & Facteur de Bruit (NF)
+                            </h4>
+                            <p class="text-[11px] text-slate-400">Évolution de la chaîne de l'antenne jusqu'au traitement numérique</p>
+                        </div>
+                        <div id="nfChartContainer" class="flex-1 w-full min-h-[230px]"></div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- SCRIPT APPLICATIF -->
+    <script>
+        // =========================================================================
+        // 1. MÉTADONNÉES COMPOSANTS & TABLE DE RÉJECTION SPURS MIXER DOUBLE-ÉQUILIBRÉ
+        // =========================================================================
+
+        const COMPONENT_META = {
+            'Connecteur':      { icon: 'fa-plug',        domain: 'passive', badge: 'bg-slate-700 text-slate-200',       border: 'border-slate-600' },
+            'PCB Loss':        { icon: 'fa-route',       domain: 'passive', badge: 'bg-slate-700 text-slate-300',       border: 'border-slate-600' },
+            'Filtre RF/IF':    { icon: 'fa-filter',      domain: 'passive', badge: 'bg-blue-500/20 text-blue-300',      border: 'border-blue-500/40' },
+            'LNA':             { icon: 'fa-bolt',        domain: 'active',  badge: 'bg-cyan-500/20 text-cyan-300',      border: 'border-cyan-500/40' },
+            'Atténuateur Ana': { icon: 'fa-sliders',     domain: 'atten_a', badge: 'bg-amber-500/20 text-amber-300',    border: 'border-amber-500/40' },
+            'Mixer':           { icon: 'fa-shuffle',     domain: 'mixer',   badge: 'bg-indigo-500/20 text-indigo-300',  border: 'border-indigo-500/50' },
+            'VGA / Ampli IF':  { icon: 'fa-wave-square', domain: 'vga',     badge: 'bg-emerald-500/20 text-emerald-300',border: 'border-emerald-500/40' },
+            'ADC':             { icon: 'fa-microchip',   domain: 'adc',     badge: 'bg-rose-500/20 text-rose-300',      border: 'border-rose-500/40' },
+            'Atténuateur Num': { icon: 'fa-binary',      domain: 'digital', badge: 'bg-purple-500/20 text-purple-300',  border: 'border-purple-500/40' }
+        };
+
+        // Matrice typique d'un Mixer Double-Équilibré (Double-Balanced Mixer)
+        // Suppression relative (dBc) sous le signal IF désiré à Pin_mixer = -10 dBm.
+        // Quand Pin_mixer varie de ΔP, un produit d'ordre m sur RF varie de (m - 1) * ΔP dBc !
+        const MIXER_SPUR_TABLE_BASE = {
+            '1x1': 0,    // Signal désiré |1*fRF ± 1*fLO|
+            '0x1': 35,   // Fuite LO (LO Feedthrough)
+            '1x0': 32,   // Fuite RF (RF Feedthrough)
+            '2x1': 42,   // 2*fRF ± 1*fLO
+            '1x2': 44,   // 1*fRF ± 2*fLO
+            '2x2': 58,   // 2*fRF ± 2*fLO (Half-IF spur classique !)
+            '3x1': 62,   // 3*fRF ± 1*fLO
+            '1x3': 64,   // 1*fRF ± 3*fLO
+            '3x2': 72,   // 3*fRF ± 2*fLO
+            '2x3': 74,   // 2*fRF ± 3*fLO
+            '3x3': 82,   // 3*fRF ± 3*fLO
+            '4x1': 78,   // 4*fRF ± 1*fLO
+            '1x4': 80,   // 1*fRF ± 4*fLO
+            '4x2': 86,   // 4*fRF ± 2*fLO
+            '2x4': 88    // 2*fRF ± 4*fLO
+        };
+
+        let appState = {
+            selectedMixerId: null,
+            system: {
+                freq_rf: 2450.0,   // Fréquence porteuse d'entrée (MHz)
+                pin: -82.0,        // Puissance signal utile (dBm)
+                pin_max: -30.0,    // Puissance signal fort / bloqueur (dBm)
+                bw: 20.0,          // Bande passante canal (MHz)
+                snr_req: 12.0,     // SNR min requis (dB)
+                adc_fs: 4.0        // Full scale entrée ADC (dBm)
+            },
+            criteria: {
+                nf_max: 3.5,           // NF max (dB)
+                sens_max: -84.0,       // Sensibilité max (dBm)
+                gain_min: 28.0,        // Gain min (dB)
+                gain_max: 50.0,        // Gain max (dB)
+                sat_margin_min: 6.0,   // Marge minimale avant saturation sur signal fort (dB)
+                spur_inband_max: -65.0 // Niveau max admissible d'un spur In-Band (dBc)
+            },
+            stages: []
+        };
+
+        // =========================================================================
+        // 2. PRESETS EN FRANÇAIS (DOWNCONVERTER, UPCONVERTER, SPUR FAIL, LORA)
+        // =========================================================================
+
+        const PRESETS = {
+            sub6_pass: {
+                system: { freq_rf: 2450.0, pin: -82.0, pin_max: -30.0, bw: 20.0, snr_req: 12.0, adc_fs: 4.0 },
+                criteria: { nf_max: 3.5, sens_max: -84.0, gain_min: 28.0, gain_max: 50.0, sat_margin_min: 6.0, spur_inband_max: -65.0 },
+                stages: [
+                    { id: 101, enabled: true, name: 'Connecteur SMA', type: 'Connecteur', gain: -0.3, nf: 0.3, op1db: 50.0 },
+                    { id: 102, enabled: true, name: 'Ligne PCB 2.45 GHz', type: 'PCB Loss', gain: -0.5, nf: 0.5, op1db: 50.0 },
+                    { id: 103, enabled: true, name: 'Filtre Passe-Bande RF', type: 'Filtre RF/IF', gain: -1.4, nf: 1.4, op1db: 30.0 },
+                    { id: 104, enabled: true, name: 'LNA Faible Bruit', type: 'LNA', gain: 18.0, nf: 1.1, op1db: 12.0 },
+                    { id: 105, enabled: true, name: 'Atténuateur Ana (DSA)', type: 'Atténuateur Ana', gain: -4.0, nf: 4.0, op1db: 28.0 },
+                    {
+                        id: 106, enabled: true, name: 'Mixer Downconverter', type: 'Mixer',
+                        gain: -6.5, nf: 7.0, op1db: 10.0,
+                        mixerMode: 'down', loInjection: 'high', targetIf: 140.0, customLo: 2590.0, ifBw: 25.0
+                    },
+                    { id: 107, enabled: true, name: 'Filtre SAW IF 140 MHz', type: 'Filtre RF/IF', gain: -2.0, nf: 2.0, op1db: 25.0 },
+                    { id: 108, enabled: true, name: 'Ampli VGA IF', type: 'VGA / Ampli IF', gain: 34.0, nf: 4.2, op1db: 16.0 },
+                    { id: 109, enabled: true, name: 'ADC 14-bit', type: 'ADC', gain: 0.0, nf: 18.0, op1db: 4.0 },
+                    { id: 110, enabled: true, name: 'Atténuateur Numérique', type: 'Atténuateur Num', gain: -2.0, nf: 0.0, op1db: 99.0 }
+                ]
+            },
+            spur_fail: {
+                // Exemple pédagogique : fRF = 2450 MHz, IF = 490 MHz en Low-Side (fLO = 1960 MHz)
+                // -> 2*fLO - 1*fRF = 3920 - 2450 = 1470 MHz (Out-of-band)
+                // -> 3*fLO - 2*fRF = 5880 - 4900 = 980 MHz
+                // -> 2*fRF - 2*fLO = 4900 - 3920 = 980 MHz
+                // Et avec IF = 816.7 MHz Low-Side (fLO = 1633.3 MHz) -> 2*fLO - 1*fRF = 3266.6 - 2450 = 816.6 MHz (SPUR 1x2 PILE IN-BAND !)
+                system: { freq_rf: 2450.0, pin: -80.0, pin_max: -28.0, bw: 20.0, snr_req: 12.0, adc_fs: 4.0 },
+                criteria: { nf_max: 4.0, sens_max: -83.0, gain_min: 25.0, gain_max: 50.0, sat_margin_min: 6.0, spur_inband_max: -65.0 },
+                stages: [
+                    { id: 201, enabled: true, name: 'Connecteur SMA + PCB', type: 'Connecteur', gain: -0.6, nf: 0.6, op1db: 50.0 },
+                    { id: 202, enabled: true, name: 'LNA Bande S', type: 'LNA', gain: 17.0, nf: 1.2, op1db: 12.0 },
+                    { id: 203, enabled: true, name: 'Atténuateur Ana', type: 'Atténuateur Ana', gain: -3.0, nf: 3.0, op1db: 28.0 },
+                    {
+                        id: 204, enabled: true, name: 'Mixer (Plan Fréq. Critique)', type: 'Mixer',
+                        gain: -6.5, nf: 7.0, op1db: 9.0,
+                        mixerMode: 'down', loInjection: 'low', targetIf: 816.5, customLo: 1633.5, ifBw: 30.0
+                    },
+                    { id: 205, enabled: true, name: 'Ampli IF', type: 'VGA / Ampli IF', gain: 30.0, nf: 4.5, op1db: 16.0 },
+                    { id: 206, enabled: true, name: 'ADC', type: 'ADC', gain: 0.0, nf: 18.0, op1db: 4.0 }
+                ]
+            },
+            dual_conv: {
+                // Double conversion : 1400 MHz -> Upconverter vers IF1 3600 MHz -> Downconverter vers IF2 140 MHz
+                system: { freq_rf: 1400.0, pin: -85.0, pin_max: -32.0, bw: 25.0, snr_req: 12.0, adc_fs: 4.0 },
+                criteria: { nf_max: 3.8, sens_max: -84.0, gain_min: 30.0, gain_max: 55.0, sat_margin_min: 6.0, spur_inband_max: -65.0 },
+                stages: [
+                    { id: 301, enabled: true, name: 'Connecteur + PCB Bande L', type: 'Connecteur', gain: -0.5, nf: 0.5, op1db: 50.0 },
+                    { id: 302, enabled: true, name: 'LNA Bande L', type: 'LNA', gain: 19.0, nf: 1.0, op1db: 13.0 },
+                    { id: 303, enabled: true, name: 'Atténuateur Ana 1', type: 'Atténuateur Ana', gain: -4.0, nf: 4.0, op1db: 28.0 },
+                    {
+                        id: 304, enabled: true, name: 'Mixer 1 (Upconverter)', type: 'Mixer',
+                        gain: -6.0, nf: 6.5, op1db: 11.0,
+                        mixerMode: 'up', loInjection: 'low', targetIf: 3600.0, customLo: 2200.0, ifBw: 40.0
+                    },
+                    { id: 305, enabled: true, name: 'Filtre Passe-Bande 3.6 GHz', type: 'Filtre RF/IF', gain: -1.8, nf: 1.8, op1db: 28.0 },
+                    { id: 306, enabled: true, name: 'Ampli IF1 3.6 GHz', type: 'VGA / Ampli IF', gain: 15.0, nf: 3.0, op1db: 15.0 },
+                    {
+                        id: 307, enabled: true, name: 'Mixer 2 (Downconverter)', type: 'Mixer',
+                        gain: -6.5, nf: 7.0, op1db: 10.0,
+                        mixerMode: 'down', loInjection: 'high', targetIf: 140.0, customLo: 3740.0, ifBw: 30.0
+                    },
+                    { id: 308, enabled: true, name: 'Ampli VGA IF2', type: 'VGA / Ampli IF', gain: 26.0, nf: 4.5, op1db: 16.0 },
+                    { id: 309, enabled: true, name: 'ADC 14-bit', type: 'ADC', gain: 0.0, nf: 18.0, op1db: 4.0 },
+                    { id: 310, enabled: true, name: 'Atténuateur Numérique', type: 'Atténuateur Num', gain: -3.0, nf: 0.0, op1db: 99.0 }
+                ]
+            },
+            lora_868: {
+                system: { freq_rf: 868.0, pin: -115.0, pin_max: -40.0, bw: 0.25, snr_req: 6.0, adc_fs: 0.0 },
+                criteria: { nf_max: 3.0, sens_max: -110.0, gain_min: 40.0, gain_max: 65.0, sat_margin_min: 6.0, spur_inband_max: -65.0 },
+                stages: [
+                    { id: 401, enabled: true, name: 'Connecteur SMA + Piste', type: 'Connecteur', gain: -0.4, nf: 0.4, op1db: 45.0 },
+                    { id: 402, enabled: true, name: 'Filtre SAW 868 MHz', type: 'Filtre RF/IF', gain: -1.6, nf: 1.6, op1db: 28.0 },
+                    { id: 403, enabled: true, name: 'LNA Sub-GHz', type: 'LNA', gain: 20.0, nf: 0.9, op1db: 10.0 },
+                    { id: 404, enabled: true, name: 'Atténuateur Ana', type: 'Atténuateur Ana', gain: -2.0, nf: 2.0, op1db: 25.0 },
+                    {
+                        id: 405, enabled: true, name: 'Mixer Downconverter 868->10.7M', type: 'Mixer',
+                        gain: -6.0, nf: 6.5, op1db: 8.0,
+                        mixerMode: 'down', loInjection: 'high', targetIf: 10.7, customLo: 878.7, ifBw: 1.0
+                    },
+                    { id: 406, enabled: true, name: 'Filtre Céramique 10.7 MHz', type: 'Filtre RF/IF', gain: -1.5, nf: 1.5, op1db: 20.0 },
+                    { id: 407, enabled: true, name: 'Ampli PGA IF', type: 'VGA / Ampli IF', gain: 42.0, nf: 4.5, op1db: 12.0 },
+                    { id: 408, enabled: true, name: 'ADC Baseband', type: 'ADC', gain: 0.0, nf: 15.0, op1db: 0.0 },
+                    { id: 409, enabled: true, name: 'Atténuateur Numérique', type: 'Atténuateur Num', gain: -2.0, nf: 0.0, op1db: 99.0 }
+                ]
+            }
+        };
+
+        // =========================================================================
+        // 3. MOTEUR DE CALCUL FRÉQUENCE, MIXER SPURS & CASCADE RF
+        // =========================================================================
+
+        function dbToLin(db) { return Math.pow(10, db / 10); }
+        function linToDb(lin) { return lin <= 0 ? -999 : 10 * Math.log10(lin); }
+
+        // Calcule les fréquences LO, IF, Image et tous les Spurs m*fRF ± n*fLO pour un étage Mixer
+        function analyzeMixerStage(stage, freqInMhz, pInUsefulDbm, pInBlockerDbm) {
+            const mode = stage.mixerMode || 'down';          // 'down' ou 'up'
+            const inj = stage.loInjection || 'high';         // 'low', 'high', ou 'custom'
+            const targetIf = Math.max(0.1, parseFloat(stage.targetIf) || 140.0);
+            const ifBw = Math.max(0.1, parseFloat(stage.ifBw) || appState.system.bw);
+
+            let fLo = 0;
+            let fOut = targetIf;
+            let fImage = 0;
+
+            if (inj === 'custom') {
+                fLo = Math.max(0.1, parseFloat(stage.customLo) || 1000.0);
+                if (mode === 'down') {
+                    fOut = Math.abs(freqInMhz - fLo);
+                    fImage = fLo > freqInMhz ? (fLo + fOut) : Math.abs(fLo - fOut);
+                } else {
+                    fOut = freqInMhz + fLo;
+                    fImage = Math.abs(fLo - freqInMhz);
+                }
+            } else if (mode === 'down') {
+                // Downconverter : fOut = targetIf (< freqInMhz idéalement)
+                if (inj === 'high') {
+                    // High-Side Injection : fLO = fRF + fIF -> fImage = fLO + fIF = fRF + 2*fIF
+                    fLo = freqInMhz + targetIf;
+                    fImage = fLo + targetIf;
+                } else {
+                    // Low-Side Injection : fLO = |fRF - fIF| -> fImage = |fLO - fIF|
+                    fLo = Math.abs(freqInMhz - targetIf);
+                    fImage = fLo >= targetIf ? Math.abs(fLo - targetIf) : (fLo + targetIf);
+                }
+                fOut = targetIf;
+            } else {
+                // Upconverter : fOut = targetIf (> freqInMhz)
+                if (inj === 'high') {
+                    // High-Side Upconversion (soustraction) : fLO = fIF + fRF -> fImage = fLO + fIF
+                    fLo = targetIf + freqInMhz;
+                    fImage = fLo + targetIf;
+                } else {
+                    // Low-Side Upconversion (somme fRF + fLO = fIF) : fLO = |fIF - fRF| -> fImage = |fLO - fRF|
+                    fLo = Math.abs(targetIf - freqInMhz);
+                    fImage = Math.abs(fLo - freqInMhz);
+                }
+                fOut = targetIf;
+            }
+
+            // Calcul des produits de mélange |m * fRF ± n * fLO| pour m, n in [0..4] (m+n <= 6)
+            const spurs = [];
+            const passMin = fOut - ifBw / 2;
+            const passMax = fOut + ifBw / 2;
+            const nearMin = fOut - ifBw * 2.0;
+            const nearMax = fOut + ifBw * 2.0;
+
+            // Facteur d'échelle lié au niveau de puissance d'entrée du mixer (référence -10 dBm)
+            // Sur un signal fort (blocker), les produits d'ordre m >= 2 augmentent de (m - 1) dB par dB d'entrée
+            const driveDelta = pInBlockerDbm - (-10.0);
+
+            for (let m = 0; m <= 4; m++) {
+                for (let n = 0; n <= 4; n++) {
+                    if (m === 0 && n === 0) continue;
+                    if (m + n > 6) continue;
+
+                    const key = `${m}x${n}`;
+                    const baseRej = MIXER_SPUR_TABLE_BASE[key] !== undefined ? MIXER_SPUR_TABLE_BASE[key] : (35 + (m + n) * 11);
+
+                    // Calcul des deux signes (+ et -) si m > 0 et n > 0
+                    const signs = (m === 0 || n === 0) ? ['+'] : ['+', '-'];
+                    signs.forEach(sign => {
+                        const freqSpur = sign === '+' ? (m * freqInMhz + n * fLo) : Math.abs(m * freqInMhz - n * fLo);
+
+                        // Ignorer le produit désiré lui-même (1x1 à la fréquence fOut)
+                        const isDesired = (m === 1 && n === 1 && Math.abs(freqSpur - fOut) < 0.01);
+                        if (isDesired) return;
+
+                        // Est-ce la fréquence Image ?
+                        const isImage = (m === 1 && n === 1 && Math.abs(freqSpur - fImage) < 0.05);
+
+                        // Calcul du niveau du spur en dBc (négatif = sous la porteuse utile)
+                        let rejDbc = baseRej;
+                        if (isImage) {
+                            rejDbc = 0; // Un mixer simple non-I/Q ne rejette pas l'image seul (c'est le rôle du filtre RF amont)
+                        } else if (m >= 2) {
+                            rejDbc = Math.max(15, baseRej - (m - 1) * Math.max(0, driveDelta));
+                        }
+                        const levelDbc = -rejDbc;
+
+                        // Classification fréquentielle par rapport à la bande IF
+                        let zone = 'out-band'; // 'in-band', 'near-band', 'out-band'
+                        if (freqSpur >= passMin && freqSpur <= passMax) {
+                            zone = 'in-band';
+                        } else if (freqSpur >= nearMin && freqSpur <= nearMax) {
+                            zone = 'near-band';
+                        }
+
+                        const formula = m === 0 ? `${n}·fLO` : (n === 0 ? `${m}·fRF` : `|${m}·fRF ${sign} ${n}·fLO|`);
+
+                        spurs.push({
+                            m, n, sign,
+                            order: m + n,
+                            formula,
+                            freq: freqSpur,
+                            levelDbc,
+                            isImage,
+                            zone,
+                            distToIf: Math.abs(freqSpur - fOut)
+                        });
+                    });
+                }
+            }
+
+            // Trier les spurs par criticité : In-Band d'abord, puis Near-Band, puis niveau dBc le plus élevé
+            spurs.sort((a, b) => {
+                const rank = { 'in-band': 0, 'near-band': 1, 'out-band': 2 };
+                if (rank[a.zone] !== rank[b.zone]) return rank[a.zone] - rank[b.zone];
+                return b.levelDbc - a.levelDbc;
+            });
+
+            // Pire spur In-Band (hors image si pas de recouvrement direct)
+            const inBandSpurs = spurs.filter(s => s.zone === 'in-band');
+            const worstInBandSpur = inBandSpurs.length > 0 ? inBandSpurs[0] : null;
+
+            return {
+                mode,
+                inj,
+                fIn: freqInMhz,
+                fLo,
+                fOut,
+                fImage,
+                ifBw,
+                passMin,
+                passMax,
+                spurs,
+                inBandSpurs,
+                worstInBandSpur
+            };
+        }
+
+        // Synthétiseur automatique de fréquences propres pour un Mixer donné
+        function suggestCleanMixerPlan(mixerStageId) {
+            const results = calculateCascade();
+            const stRes = results.stages.find(s => s.id === mixerStageId);
+            if (!stRes || !stRes.mixerAnalysis) return;
+
+            const fIn = stRes.freqInMhz;
+            const currentMode = stRes.mixerMode || 'down';
+            const ifBw = stRes.ifBw || appState.system.bw;
+            const pIn = stRes.pSigInDbm;
+            const pMax = stRes.pBlockerInDbm;
+
+            // Liste de fréquences IF standards à tester selon le mode
+            const candidateIfs = currentMode === 'down'
+                ? [10.7, 21.4, 45.0, 70.0, 140.0, 160.0, 240.0, 380.0, 450.0, 600.0]
+                : [fIn + 500, fIn + 1000, fIn + 1500, fIn + 2200, 3600.0, 4800.0];
+
+            let bestCandidate = null;
+            let bestScore = -9999;
+
+            candidateIfs.forEach(candIf => {
+                if (currentMode === 'down' && candIf >= fIn * 0.85) return;
+                ['high', 'low'].forEach(inj => {
+                    const testStage = { ...stRes, targetIf: candIf, loInjection: inj, ifBw };
+                    const analysis = analyzeMixerStage(testStage, fIn, pIn, pMax);
+                    // Score basé sur l'absence de spurs In-Band et Near-Band
+                    const inBandPenalty = analysis.inBandSpurs.length * 1000;
+                    const nearBandPenalty = analysis.spurs.filter(s => s.zone === 'near-band').length * 100;
+                    const worstInBandLevel = analysis.worstInBandSpur ? analysis.worstInBandSpur.levelDbc : -120;
+                    const score = -inBandPenalty - nearBandPenalty - worstInBandLevel;
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestCandidate = { targetIf: candIf, loInjection: inj, fLo: analysis.fLo };
+                    }
+                });
+            });
+
+            if (bestCandidate) {
+                const idx = appState.stages.findIndex(s => s.id === mixerStageId);
+                if (idx !== -1) {
+                    appState.stages[idx].targetIf = bestCandidate.targetIf;
+                    appState.stages[idx].loInjection = bestCandidate.loInjection;
+                    appState.stages[idx].customLo = bestCandidate.fLo;
+                    renderAll();
+                    showToast(`Plan propre appliqué : IF = ${bestCandidate.targetIf} MHz (${bestCandidate.loInjection === 'high' ? 'High-Side' : 'Low-Side'})`, 'success');
+                }
+            }
+        }
+
+        function calculateCascade() {
+            const { freq_rf, pin, pin_max, bw, snr_req, adc_fs } = appState.system;
+            const thermalNoiseDbm = -174.0 + 10 * Math.log10(Math.max(bw, 0.0001) * 1e6);
+
+            let currentFreqMhz = freq_rf;
+            let gAnalogLin = 1.0;
+            let gTotalLin = 1.0;
+            let fCumLin = 1.0;
+            let invIp1dbCum = 0.0;
+
+            let pAtAdcInput = null;
+            let pBlockerAtAdc = null;
+            let hasAdcStage = false;
+
+            const stageResults = [];
+            const mixerAnalyses = [];
+
+            appState.stages.forEach((stage) => {
+                const isDigital = stage.type === 'Atténuateur Num';
+                const isAdc = stage.type === 'ADC';
+                const isMixer = stage.type === 'Mixer';
+                if (isAdc) hasAdcStage = true;
+
+                const effGainDb = stage.enabled ? (parseFloat(stage.gain) || 0) : 0;
+                let effNfDb = stage.enabled ? Math.max(0, parseFloat(stage.nf) || 0) : 0;
+                if (isDigital) effNfDb = 0;
+
+                const effOp1dbDbm = stage.enabled ? (parseFloat(stage.op1db) || 40) : 120;
+                const stageIp1dbDbm = effOp1dbDbm - effGainDb;
+
+                const gLin = dbToLin(effGainDb);
+                const fLin = dbToLin(effNfDb);
+                const ip1dbLin = dbToLin(stageIp1dbDbm);
+
+                const freqInMhz = currentFreqMhz;
+                const pSigInDbm = pin + linToDb(gTotalLin);
+                const pBlockerInDbm = pin_max + linToDb(gTotalLin);
+
+                if (isAdc && stage.enabled) {
+                    pAtAdcInput = pin + linToDb(gAnalogLin);
+                    pBlockerAtAdc = pin_max + linToDb(gAnalogLin);
+                }
+
+                // Analyse de fréquence & spurs si Mixer actif
+                let mixerAnalysis = null;
+                if (isMixer && stage.enabled) {
+                    mixerAnalysis = analyzeMixerStage(stage, freqInMhz, pSigInDbm, pBlockerInDbm);
+                    currentFreqMhz = mixerAnalysis.fOut;
+                    mixerAnalyses.push({ stage, analysis: mixerAnalysis });
+                }
+
+                if (stage.enabled && !isDigital) {
+                    fCumLin += (fLin - 1) / gAnalogLin;
+                    invIp1dbCum += gAnalogLin / ip1dbLin;
+                    gAnalogLin *= gLin;
+                }
+
+                gTotalLin *= gLin;
+
+                const gCumDb = linToDb(gTotalLin);
+                const gAnalogCumDb = linToDb(gAnalogLin);
+                const nfCumDb = linToDb(fCumLin);
+                const ip1dbCumDbm = invIp1dbCum > 0 ? linToDb(1 / invIp1dbCum) : 60;
+
+                const pSigOutDbm = pin + gCumDb;
+                const pBlockerOutDbm = pin_max + gCumDb;
+
+                // Marge avant saturation (en dB) sur le signal fort (Blocker)
+                let satMarginDb = 99;
+                if (stage.enabled) {
+                    if (isAdc) {
+                        satMarginDb = adc_fs - (pin_max + gAnalogCumDb);
+                    } else if (!isDigital) {
+                        satMarginDb = effOp1dbDbm - (pin_max + gAnalogCumDb);
+                    } else {
+                        satMarginDb = adc_fs - pBlockerOutDbm;
+                    }
+                }
+
+                stageResults.push({
+                    ...stage,
+                    isDigital,
+                    isAdc,
+                    isMixer,
+                    freqInMhz,
+                    freqOutMhz: currentFreqMhz,
+                    pSigInDbm,
+                    pBlockerInDbm,
+                    mixerAnalysis,
+                    gCumDb,
+                    gAnalogCumDb,
+                    nfCumDb,
+                    ip1dbCumDbm,
+                    pSigOutDbm,
+                    pBlockerOutDbm,
+                    satMarginDb
+                });
+            });
+
+            const last = stageResults.length > 0 ? stageResults[stageResults.length - 1] : {
+                gCumDb: 0, gAnalogCumDb: 0, nfCumDb: 0, ip1dbCumDbm: 50, pSigOutDbm: pin, pBlockerOutDbm: pin_max
+            };
+
+            if (!hasAdcStage) {
+                pAtAdcInput = pin + last.gAnalogCumDb;
+                pBlockerAtAdc = pin_max + last.gAnalogCumDb;
+            }
+
+            // Pire marge de saturation sur tous les étages actifs
+            const activeMargins = stageResults.filter(s => s.enabled && !s.isDigital).map(s => s.satMarginDb);
+            const minSatMargin = activeMargins.length > 0 ? Math.min(...activeMargins) : 50;
+
+            // Pire spur In-Band parmi tous les mixers actifs
+            let worstGlobalSpur = null;
+            let worstGlobalSpurStageName = '';
+            mixerAnalyses.forEach(({ stage, analysis }) => {
+                if (analysis.worstInBandSpur) {
+                    if (!worstGlobalSpur || analysis.worstInBandSpur.levelDbc > worstGlobalSpur.levelDbc) {
+                        worstGlobalSpur = analysis.worstInBandSpur;
+                        worstGlobalSpurStageName = stage.name;
+                    }
+                }
+            });
+
+            const sensitivityDbm = thermalNoiseDbm + last.nfCumDb + snr_req;
+
+            return {
+                thermalNoiseDbm,
+                stages: stageResults,
+                mixerAnalyses,
+                summary: {
+                    totalGain: last.gCumDb,
+                    totalNf: last.nfCumDb,
+                    sensitivity: sensitivityDbm,
+                    minSatMargin,
+                    pAtAdcInput,
+                    pBlockerAtAdc,
+                    outputSignal: last.pSigOutDbm,
+                    worstGlobalSpur,
+                    worstGlobalSpurStageName
+                }
+            };
+        }
+
+        // =========================================================================
+        // 4. ÉVALUATION DES 6 CRITÈRES SYSTEM PASS / FAIL
+        // =========================================================================
+
+        function evaluateSystem(summary) {
+            const c = appState.criteria;
+            const { adc_fs } = appState.system;
+
+            const worstSpurLevel = summary.worstGlobalSpur ? summary.worstGlobalSpur.levelDbc : -120;
+            const spurPass = worstSpurLevel <= c.spur_inband_max + 1e-6;
+
+            return [
+                {
+                    key: 'nf_max',
+                    label: 'Facteur de Bruit (NF Total)',
+                    actual: summary.totalNf,
+                    target: c.nf_max,
+                    unit: 'dB',
+                    op: '≤',
+                    pass: summary.totalNf <= c.nf_max + 1e-6,
+                    advice: `NF trop élevé (${summary.totalNf.toFixed(2)} dB > ${c.nf_max} dB) : réduisez l'atténuation avant le LNA.`
+                },
+                {
+                    key: 'sens_max',
+                    label: 'Sensibilité Récepteur',
+                    actual: summary.sensitivity,
+                    target: c.sens_max,
+                    unit: 'dBm',
+                    op: '≤',
+                    pass: summary.sensitivity <= c.sens_max + 1e-6,
+                    advice: `Sensibilité insuffisante (${summary.sensitivity.toFixed(1)} dBm > ${c.sens_max} dBm) : améliorez le NF global.`
+                },
+                {
+                    key: 'gain_range',
+                    label: 'Gain Global Chaîne',
+                    actual: summary.totalGain,
+                    targetMin: c.gain_min,
+                    targetMax: c.gain_max,
+                    unit: 'dB',
+                    isRange: true,
+                    pass: summary.totalGain >= c.gain_min - 1e-6 && summary.totalGain <= c.gain_max + 1e-6,
+                    advice: summary.totalGain < c.gain_min
+                        ? `Gain total trop faible (${summary.totalGain.toFixed(1)} dB < ${c.gain_min} dB) : augmentez le gain VGA ou réduisez l'atténuation.`
+                        : `Gain total trop élevé (${summary.totalGain.toFixed(1)} dB > ${c.gain_max} dB) : augmentez l'atténuateur analogique ou numérique.`
+                },
+                {
+                    key: 'sat_margin_min',
+                    label: 'Marge Saturation (OP1dB)',
+                    actual: summary.minSatMargin,
+                    target: c.sat_margin_min,
+                    unit: 'dB',
+                    op: '≥',
+                    pass: summary.minSatMargin >= c.sat_margin_min - 1e-6,
+                    advice: `Marge avant saturation insuffisante (${summary.minSatMargin.toFixed(1)} dB < ${c.sat_margin_min} dB) : augmentez l'atténuateur analogique.`
+                },
+                {
+                    key: 'adc_level',
+                    label: 'Niveau Max Entrée ADC',
+                    actual: summary.pBlockerAtAdc,
+                    target: adc_fs - 3.0,
+                    unit: 'dBm',
+                    op: '≤',
+                    readOnlyTarget: true,
+                    pass: summary.pBlockerAtAdc <= (adc_fs - 3.0) + 1e-6,
+                    advice: `Risque de saturation ADC (${summary.pBlockerAtAdc.toFixed(1)} dBm > ${(adc_fs - 3).toFixed(1)} dBm) : atténuez en analogique avant l'ADC.`
+                },
+                {
+                    key: 'spur_inband_max',
+                    label: 'Spurs Mixer In-Band',
+                    actual: summary.worstGlobalSpur ? worstSpurLevel : -120,
+                    displayActual: summary.worstGlobalSpur ? `${worstSpurLevel.toFixed(0)} dBc (${summary.worstGlobalSpur.formula})` : 'Aucun (<-120 dBc)',
+                    target: c.spur_inband_max,
+                    unit: 'dBc',
+                    op: '≤',
+                    pass: spurPass,
+                    advice: summary.worstGlobalSpur
+                        ? `Spur critique ${summary.worstGlobalSpur.formula} à ${summary.worstGlobalSpur.freq.toFixed(1)} MHz (${worstSpurLevel.toFixed(0)} dBc) dans la bande IF de "${summary.worstGlobalSpurStageName}" -> Changez l'injection LO ou cliquez sur "Suggérer Plan Propre".`
+                        : ''
+                }
+            ];
+        }
+
+        // =========================================================================
+        // 5. RENDU DE L'INTERFACE UTILISATEUR
+        // =========================================================================
+
+        function renderAll() {
+            const results = calculateCascade();
+            const checks = evaluateSystem(results.summary);
+
+            // Assurer qu'un mixer valide est sélectionné pour l'inspecteur
+            const mixers = appState.stages.filter(s => s.type === 'Mixer');
+            if (mixers.length > 0 && !mixers.some(m => m.id === appState.selectedMixerId)) {
+                appState.selectedMixerId = mixers[0].id;
+            }
+
+            document.getElementById('thermalNoiseDisplay').textContent = `${results.thermalNoiseDbm.toFixed(1)} dBm`;
+            document.getElementById('stageCountBadge').textContent = `${appState.stages.length} étage${appState.stages.length > 1 ? 's' : ''}`;
+            
+            document.getElementById('kpi_nf').textContent = `${results.summary.totalNf.toFixed(2)} dB`;
+            document.getElementById('kpi_sens').textContent = `${results.summary.sensitivity.toFixed(1)} dBm`;
+            document.getElementById('kpi_gain').textContent = `${results.summary.totalGain >= 0 ? '+' : ''}${results.summary.totalGain.toFixed(1)} dB`;
+            document.getElementById('kpi_adc').textContent = `${results.summary.pAtAdcInput.toFixed(1)} dBm`;
+            document.getElementById('kpi_spur').textContent = results.summary.worstGlobalSpur
+                ? `${results.summary.worstGlobalSpur.levelDbc.toFixed(0)} dBc`
+                : 'Propre';
+
+            renderBanner(checks);
+            renderBlockDiagram(results);
+            renderCriteriaList(checks);
+            renderAgcControls();
+            renderMixerAnalyzer(results);
+            renderStagesTable(results.stages);
+            renderPowerChart(results);
+            renderNfChart(results);
+        }
+
+        function renderBanner(checks) {
+            const passed = checks.filter(c => c.pass).length;
+            const total = checks.length;
+            const allPass = passed === total;
+
+            const banner = document.getElementById('globalStatusBanner');
+            const icon = document.getElementById('globalStatusIcon');
+            const title = document.getElementById('globalStatusTitle');
+            const scoreBadge = document.getElementById('globalStatusScoreBadge');
+            const advice = document.getElementById('globalStatusAdvice');
+
+            scoreBadge.textContent = `${passed} / ${total} Critères Validés`;
+
+            if (allPass) {
+                banner.className = 'rounded-xl p-4 sm:p-5 border transition-all duration-300 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-emerald-950/60 border-emerald-500/50 text-emerald-50 glow-pass';
+                icon.className = 'w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30';
+                icon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+                title.textContent = 'SYSTEM PASS';
+                advice.innerHTML = '<i class="fa-solid fa-thumbs-up mr-1.5 text-emerald-400"></i>Chaîne Rx conforme : sensibilité, gain, linéarité ADC et plan de fréquence Mixer validés sans spur In-Band.';
+            } else {
+                const firstFail = checks.find(c => !c.pass);
+                banner.className = 'rounded-xl p-4 sm:p-5 border transition-all duration-300 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-red-950/65 border-red-500/60 text-red-50 glow-fail';
+                icon.className = 'w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-2xl bg-red-500 text-white shadow-lg shadow-red-500/30';
+                icon.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
+                title.textContent = 'SYSTEM FAIL';
+                advice.innerHTML = `<i class="fa-solid fa-wrench mr-1.5 text-amber-300"></i><strong>Diagnostic :</strong> ${firstFail.advice}`;
+            }
+        }
+
+        function renderBlockDiagram(results) {
+            const container = document.getElementById('blockDiagramContainer');
+            const { pin, freq_rf } = appState.system;
+
+            let html = `
+                <div class="shrink-0 w-32 bg-slate-800/90 border border-slate-600 rounded-xl p-2.5 text-center shadow">
+                    <div class="text-[10px] font-mono uppercase text-slate-400">Antenne RF</div>
+                    <div class="my-1 text-indigo-400 text-xs font-mono font-bold bg-indigo-500/15 border border-indigo-500/30 rounded py-0.5">
+                        ${freq_rf.toFixed(1)} MHz
+                    </div>
+                    <div class="text-xs font-mono font-bold text-white">${pin.toFixed(1)} dBm</div>
+                    <div class="text-[10px] font-mono text-slate-400">NF: 0.0 dB</div>
+                </div>
+            `;
+
+            results.stages.forEach((st) => {
+                const meta = COMPONENT_META[st.type] || COMPONENT_META['Connecteur'];
+                const isSat = st.enabled && st.satMarginDb < 0;
+                const hasInBandSpur = st.isMixer && st.enabled && st.mixerAnalysis && st.mixerAnalysis.inBandSpurs.some(sp => sp.levelDbc > appState.criteria.spur_inband_max);
+                
+                let borderClass = meta.border;
+                if (isSat || hasInBandSpur) borderClass = 'border-red-500 ring-2 ring-red-500/35';
+                else if (st.isMixer && st.id === appState.selectedMixerId) borderClass = 'border-indigo-400 ring-2 ring-indigo-500/30';
+
+                const opacityClass = st.enabled ? 'opacity-100' : 'opacity-40 grayscale';
+                const clickAttr = st.isMixer ? `onclick="selectMixer(${st.id})" style="cursor:pointer;"` : '';
+
+                html += `
+                    <div class="shrink-0 flex flex-col items-center px-0.5">
+                        <div class="text-[10px] font-mono ${st.isDigital ? 'text-purple-300' : 'text-cyan-300'} mb-0.5">
+                            ${st.pSigOutDbm.toFixed(1)}
+                        </div>
+                        <div class="flex items-center text-slate-500">
+                            <div class="w-4 h-[2px] ${st.isDigital ? 'bg-purple-500/60' : 'bg-slate-600'}"></div>
+                            <i class="fa-solid fa-caret-right text-xs -ml-1"></i>
+                        </div>
+                    </div>
+
+                    <div ${clickAttr} class="shrink-0 w-40 bg-slate-800/95 border ${borderClass} rounded-xl p-2.5 shadow-lg ${opacityClass} transition">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold ${meta.badge}">
+                                <i class="fa-solid ${meta.icon} mr-1"></i>${st.isMixer ? (st.mixerMode === 'up' ? 'Mixer UP' : 'Mixer DOWN') : st.type}
+                            </span>
+                            ${isSat ? '<span class="text-[9px] font-bold text-red-400 animate-pulse">SAT!</span>' : ''}
+                            ${hasInBandSpur ? '<span class="text-[9px] font-bold text-red-400 animate-pulse">SPUR!</span>' : ''}
+                        </div>
+                        <div class="text-xs font-semibold text-white truncate mb-1" title="${st.name}">${st.name}</div>
+                        
+                        <div class="mb-1.5 px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/25 text-[10px] font-mono text-indigo-300 flex justify-between">
+                            <span>f<sub>out</sub>:</span>
+                            <span class="font-bold">${st.freqOutMhz.toFixed(1)} MHz</span>
+                        </div>
+
+                        <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-700/60 text-[10px] font-mono space-y-0.5">
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">${st.gain >= 0 ? 'Gain:' : 'Perte:'}</span>
+                                <span class="${st.gain >= 0 ? 'text-emerald-400' : 'text-amber-400'} font-bold">
+                                    ${st.enabled ? (st.gain >= 0 ? '+' : '') + st.gain.toFixed(1) + ' dB' : 'BYPASS'}
+                                </span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">NF cumulé:</span>
+                                <span class="text-amber-300 font-semibold">${st.nfCumDb.toFixed(2)} dB</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            const s = results.summary;
+            html += `
+                <div class="shrink-0 flex flex-col items-center px-0.5">
+                    <div class="text-[10px] font-mono text-emerald-400 font-bold mb-0.5">${s.outputSignal.toFixed(1)}</div>
+                    <div class="flex items-center text-emerald-500">
+                        <div class="w-4 h-[2px] bg-emerald-500"></div>
+                        <i class="fa-solid fa-caret-right text-xs -ml-1"></i>
+                    </div>
+                </div>
+
+                <div class="shrink-0 w-36 bg-gradient-to-br from-slate-800 to-slate-900 border border-emerald-500/40 rounded-xl p-2.5 shadow-lg">
+                    <div class="text-[10px] font-mono uppercase text-emerald-400 font-bold flex items-center justify-between">
+                        <span>Sortie DSP</span>
+                        <i class="fa-solid fa-wave-square"></i>
+                    </div>
+                    <div class="mt-1.5 space-y-0.5 text-[10px] font-mono">
+                        <div class="flex justify-between"><span class="text-slate-400">Gain Tot:</span><span class="text-white font-bold">${s.totalGain.toFixed(1)} dB</span></div>
+                        <div class="flex justify-between"><span class="text-slate-400">NF Tot:</span><span class="text-amber-400 font-bold">${s.totalNf.toFixed(2)} dB</span></div>
+                        <div class="flex justify-between"><span class="text-slate-400">Sensib.:</span><span class="text-cyan-300 font-bold">${s.sensitivity.toFixed(1)} dBm</span></div>
+                    </div>
+                </div>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        function renderCriteriaList(checks) {
+            const container = document.getElementById('criteriaListContainer');
+            container.innerHTML = checks.map(c => {
+                const badgeStyle = c.pass
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                    : 'bg-red-500/20 text-red-400 border-red-500/50';
+                const cardStyle = c.pass ? 'border-slate-800 bg-slate-800/40' : 'border-red-500/45 bg-red-950/20';
+
+                let targetControl = '';
+                if (c.isRange) {
+                    targetControl = `
+                        <div class="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-mono">
+                            <input type="number" step="1" value="${c.targetMin}" onchange="updateCriterion('gain_min', this.value)" class="w-9 bg-transparent text-right text-white outline-none">
+                            <span class="text-slate-500">à</span>
+                            <input type="number" step="1" value="${c.targetMax}" onchange="updateCriterion('gain_max', this.value)" class="w-9 bg-transparent text-right text-white outline-none">
+                            <span class="text-[9px] text-slate-500">dB</span>
+                        </div>
+                    `;
+                } else if (c.readOnlyTarget) {
+                    targetControl = `
+                        <div class="px-2 py-1 bg-slate-900/80 border border-slate-800 rounded text-[11px] font-mono text-slate-400">
+                            ${c.op} ${c.target.toFixed(1)} ${c.unit}
+                        </div>
+                    `;
+                } else {
+                    targetControl = `
+                        <div class="flex items-center bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-[11px] font-mono">
+                            <span class="text-slate-400 mr-1">${c.op}</span>
+                            <input type="number" step="0.5" value="${c.target}" onchange="updateCriterion('${c.key}', this.value)" class="w-12 bg-transparent text-right text-white outline-none">
+                            <span class="text-[9px] text-slate-500 ml-1">${c.unit}</span>
+                        </div>
+                    `;
+                }
+
+                const actualText = c.displayActual || `${c.actual.toFixed(2)} ${c.unit}`;
+
+                return `
+                    <div class="flex items-center justify-between p-2.5 rounded-lg border ${cardStyle} transition">
+                        <div class="min-w-0 pr-2">
+                            <div class="text-xs font-medium text-slate-200 truncate">${c.label}</div>
+                            <div class="text-[11px] font-mono mt-0.5 truncate">
+                                <span class="font-bold ${c.pass ? 'text-emerald-300' : 'text-red-400'}">${actualText}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            ${targetControl}
+                            <span class="w-12 px-1.5 py-1 text-center rounded text-[10px] font-mono font-bold border ${badgeStyle}">
+                                ${c.pass ? 'PASS' : 'FAIL'}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAgcControls() {
+            const container = document.getElementById('agcControlsContainer');
+            const controllableStages = appState.stages
+                .map((st, idx) => ({ st, idx }))
+                .filter(item => ['Atténuateur Ana', 'VGA / Ampli IF', 'Atténuateur Num'].includes(item.st.type));
+
+            if (controllableStages.length === 0) {
+                container.innerHTML = `<div class="text-xs text-slate-500 italic py-2">Aucun atténuateur ou VGA dans la chaîne.</div>`;
+                return;
+            }
+
+            container.innerHTML = controllableStages.map(({ st, idx }) => {
+                const isAtten = st.type.includes('Atténuateur');
+                const displayVal = isAtten ? Math.abs(st.gain) : st.gain;
+                const minVal = isAtten ? 0 : -10;
+                const maxVal = isAtten ? 31.5 : 45;
+                const badgeColor = st.type === 'Atténuateur Num' ? 'text-purple-300 bg-purple-500/15 border-purple-500/30' :
+                                   st.type === 'Atténuateur Ana' ? 'text-amber-300 bg-amber-500/15 border-amber-500/30' :
+                                   'text-emerald-300 bg-emerald-500/15 border-emerald-500/30';
+
+                return `
+                    <div class="bg-slate-800/70 border border-slate-700/80 rounded-lg p-2.5 ${st.enabled ? '' : 'opacity-40'}">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <div class="truncate">
+                                <span class="text-xs font-semibold text-white">${st.name}</span>
+                                <span class="ml-1 px-1.5 py-0.5 text-[9px] font-mono rounded border ${badgeColor}">${st.type}</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0 font-mono">
+                                <button onclick="stepAgc(${idx}, -0.5, ${isAtten})" class="w-6 h-6 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs flex items-center justify-center">-</button>
+                                <span class="w-16 text-center text-xs font-bold ${isAtten ? 'text-amber-300' : 'text-emerald-300'}">
+                                    ${isAtten ? '-' + displayVal.toFixed(1) : (displayVal >= 0 ? '+' : '') + displayVal.toFixed(1)} dB
+                                </span>
+                                <button onclick="stepAgc(${idx}, 0.5, ${isAtten})" class="w-6 h-6 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs flex items-center justify-center">+</button>
+                            </div>
+                        </div>
+                        <input type="range" min="${minVal}" max="${maxVal}" step="0.5" value="${displayVal}"
+                            oninput="setAgcSlider(${idx}, this.value, ${isAtten})"
+                            class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 6. RENDU DU SYNTHÉTISEUR MIXER UP/DOWN & SPECTRE DE SPURS
+        // =========================================================================
+
+        function renderMixerAnalyzer(results) {
+            const selectorContainer = document.getElementById('mixerSelectorContainer');
+            const body = document.getElementById('mixerAnalyzerBody');
+
+            const mixerStages = results.stages.filter(s => s.isMixer);
+
+            if (mixerStages.length === 0) {
+                selectorContainer.innerHTML = '';
+                body.innerHTML = `
+                    <div class="py-6 text-center text-slate-400 text-xs space-y-2">
+                        <p>Aucun étage <strong>Mixer</strong> dans la chaîne actuelle (réception directe).</p>
+                        <button onclick="addStage('Mixer')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium transition">
+                            + Ajouter un Mixer Up/Downconverter
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            // Boutons de sélection si plusieurs Mixers (ex: double conversion)
+            selectorContainer.innerHTML = mixerStages.map(m => {
+                const active = m.id === appState.selectedMixerId;
+                return `
+                    <button onclick="selectMixer(${m.id})"
+                        class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition ${active ? 'bg-indigo-600 border-indigo-400 text-white shadow' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}">
+                        ${m.name} (${m.mixerMode === 'up' ? 'UP' : 'DOWN'})
+                    </button>
+                `;
+            }).join('');
+
+            const activeSt = mixerStages.find(m => m.id === appState.selectedMixerId) || mixerStages[0];
+            const stageIdx = appState.stages.findIndex(s => s.id === activeSt.id);
+
+            if (!activeSt.enabled || !activeSt.mixerAnalysis) {
+                body.innerHTML = `<div class="py-4 text-center text-xs text-amber-300">Ce Mixer est actuellement en mode BYPASS. Activez-le pour analyser ses fréquences et spurs.</div>`;
+                return;
+            }
+
+            const ma = activeSt.mixerAnalysis;
+            const inBandCount = ma.inBandSpurs.filter(s => s.levelDbc > appState.criteria.spur_inband_max).length;
+            const nearBandCount = ma.spurs.filter(s => s.zone === 'near-band').length;
+
+            body.innerHTML = `
+                <!-- BARRE DE CONFIGURATION DU MIXER (MODE, INJECTION LO, FRÉQUENCE IF, SYNTHÉTISEUR) -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+                    
+                    <!-- Mode Down / Up -->
+                    <div class="md:col-span-3">
+                        <label class="block text-[11px] text-slate-400 mb-1">Architecture Mixer</label>
+                        <div class="grid grid-cols-2 gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
+                            <button onclick="updateMixerParam(${stageIdx}, 'mixerMode', 'down')"
+                                class="py-1 rounded text-xs font-semibold transition ${ma.mode === 'down' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">
+                                <i class="fa-solid fa-arrow-down mr-1"></i>Down
+                            </button>
+                            <button onclick="updateMixerParam(${stageIdx}, 'mixerMode', 'up')"
+                                class="py-1 rounded text-xs font-semibold transition ${ma.mode === 'up' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">
+                                <i class="fa-solid fa-arrow-up mr-1"></i>Up
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Injection LO -->
+                    <div class="md:col-span-4">
+                        <label class="block text-[11px] text-slate-400 mb-1">Injection Oscillateur Local (LO)</label>
+                        <select onchange="updateMixerParam(${stageIdx}, 'loInjection', this.value)"
+                            class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-400 rounded-lg px-2.5 py-1.5 text-xs text-white font-medium outline-none">
+                            <option value="high" ${ma.inj === 'high' ? 'selected' : ''}>High-Side (fLO = fRF + fIF)</option>
+                            <option value="low" ${ma.inj === 'low' ? 'selected' : ''}>Low-Side (fLO = |fRF - fIF|)</option>
+                            <option value="custom" ${ma.inj === 'custom' ? 'selected' : ''}>LO Manuel (Custom MHz)</option>
+                        </select>
+                    </div>
+
+                    <!-- Fréquence IF cible ou fLO manuel -->
+                    <div class="md:col-span-2">
+                        <label class="block text-[11px] text-indigo-300 mb-1">${ma.inj === 'custom' ? 'fLO Manuel (MHz)' : 'fIF Cible (MHz)'}</label>
+                        ${ma.inj === 'custom'
+                            ? `<input type="number" step="1" min="0.1" value="${ma.fLo.toFixed(1)}" onchange="updateMixerParam(${stageIdx}, 'customLo', this.value)" class="w-full bg-slate-900 border border-indigo-500/50 rounded-lg px-2 py-1.5 text-xs font-mono text-white font-bold outline-none">`
+                            : `<input type="number" step="1" min="0.1" value="${ma.fOut.toFixed(1)}" onchange="updateMixerParam(${stageIdx}, 'targetIf', this.value)" class="w-full bg-slate-900 border border-indigo-500/50 rounded-lg px-2 py-1.5 text-xs font-mono text-white font-bold outline-none">`
+                        }
+                    </div>
+
+                    <!-- Bande Passante Filtre IF -->
+                    <div class="md:col-span-3">
+                        <label class="block text-[11px] text-slate-400 mb-1">Bande IF BW<sub>IF</sub> (MHz)</label>
+                        <div class="flex items-center gap-1.5">
+                            <input type="number" step="1" min="0.1" value="${ma.ifBw.toFixed(1)}" onchange="updateMixerParam(${stageIdx}, 'ifBw', this.value)"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white outline-none">
+                            <button onclick="suggestCleanMixerPlan(${activeSt.id})" title="Trouver automatiquement un couple IF/LO sans spur In-Band"
+                                class="shrink-0 px-2.5 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 rounded-lg text-[11px] font-semibold transition">
+                                <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Auto
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RÉSUMÉ DES FRÉQUENCES CALCULÉES (fRF, fLO, fIF, fIMAGE) -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono">
+                    <div class="bg-slate-800/70 border border-slate-700/80 rounded-lg px-3 py-2">
+                        <div class="text-[10px] text-slate-400">Entrée f<sub>RF</sub></div>
+                        <div class="text-sm font-bold text-cyan-300">${ma.fIn.toFixed(2)} MHz</div>
+                    </div>
+                    <div class="bg-slate-800/70 border border-slate-700/80 rounded-lg px-3 py-2">
+                        <div class="text-[10px] text-slate-400">Synthétiseur f<sub>LO</sub></div>
+                        <div class="text-sm font-bold text-amber-300">${ma.fLo.toFixed(2)} MHz</div>
+                    </div>
+                    <div class="bg-indigo-950/50 border border-indigo-500/40 rounded-lg px-3 py-2">
+                        <div class="text-[10px] text-indigo-300">Sortie Utile f<sub>IF</sub></div>
+                        <div class="text-sm font-bold text-white">${ma.fOut.toFixed(2)} MHz</div>
+                    </div>
+                    <div class="bg-slate-800/70 border border-slate-700/80 rounded-lg px-3 py-2" title="Fréquence image à réjecter par le filtre amont">
+                        <div class="text-[10px] text-slate-400">Fréquence Image f<sub>IM</sub></div>
+                        <div class="text-sm font-bold text-rose-300">${ma.fImage.toFixed(2)} MHz</div>
+                    </div>
+                </div>
+
+                <!-- SPECTRE FRÉQUENTIEL SVG + TABLEAU DES SPURS IN-BAND / OUT-OF-BAND -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    
+                    <!-- Spectre Fréquentiel Visuel (6 cols) -->
+                    <div class="lg:col-span-6 bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex flex-col">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-semibold text-slate-200">Spectre des Raies & Bande IF</span>
+                            <span class="text-[10px] font-mono ${inBandCount > 0 ? 'text-red-400 font-bold' : 'text-emerald-400'}">
+                                ${inBandCount > 0 ? `${inBandCount} Spur(s) IN-BAND !` : 'Bande IF Propre'}
+                            </span>
+                        </div>
+                        <div id="spurSpectrumSvgContainer" class="flex-1 min-h-[210px]"></div>
+                    </div>
+
+                    <!-- Liste des Spurs m*fRF ± n*fLO (6 cols) -->
+                    <div class="lg:col-span-6 bg-slate-950/80 border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+                        <div class="px-3 py-2 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+                            <span class="text-xs font-semibold text-slate-200">Produits m·f<sub>RF</sub> ± n·f<sub>LO</sub> (Ordre ≤ 6)</span>
+                            <span class="text-[10px] font-mono text-slate-400">${nearBandCount} Near-Band</span>
+                        </div>
+                        <div class="overflow-y-auto max-h-[220px]">
+                            <table class="w-full text-left border-collapse text-[11px] font-mono">
+                                <thead class="bg-slate-900/90 text-[10px] text-slate-400 sticky top-0">
+                                    <tr>
+                                        <th class="py-1.5 px-2.5">Produit</th>
+                                        <th class="py-1.5 px-2 text-right">Fréq. (MHz)</th>
+                                        <th class="py-1.5 px-2 text-right">Niveau</th>
+                                        <th class="py-1.5 px-2.5 text-center">Zone Filtre</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-800/60">
+                                    ${ma.spurs.slice(0, 14).map(sp => {
+                                        let zoneBadge = '';
+                                        let rowBg = '';
+                                        if (sp.zone === 'in-band') {
+                                            const isCrit = sp.levelDbc > appState.criteria.spur_inband_max;
+                                            zoneBadge = `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${isCrit ? 'bg-red-500/25 text-red-300 border border-red-500/50' : 'bg-amber-500/20 text-amber-300'}">IN-BAND</span>`;
+                                            rowBg = isCrit ? 'bg-red-950/35' : 'bg-amber-950/20';
+                                        } else if (sp.zone === 'near-band') {
+                                            zoneBadge = `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">NEAR-BAND</span>`;
+                                        } else {
+                                            zoneBadge = `<span class="px-1.5 py-0.5 rounded text-[9px] bg-emerald-500/10 text-emerald-400">OUT-OF-BAND</span>`;
+                                        }
+
+                                        return `
+                                            <tr class="${rowBg} hover:bg-slate-800/40">
+                                                <td class="py-1.5 px-2.5 text-slate-200">
+                                                    ${sp.formula}
+                                                    ${sp.isImage ? '<span class="ml-1 px-1 rounded bg-rose-500/20 text-rose-300 text-[9px]">IMAGE</span>' : ''}
+                                                </td>
+                                                <td class="py-1.5 px-2 text-right text-indigo-300">${sp.freq.toFixed(1)}</td>
+                                                <td class="py-1.5 px-2 text-right ${sp.zone === 'in-band' && sp.levelDbc > appState.criteria.spur_inband_max ? 'text-red-400 font-bold' : 'text-slate-300'}">
+                                                    ${sp.isImage ? '0 dBc*' : sp.levelDbc.toFixed(0) + ' dBc'}
+                                                </td>
+                                                <td class="py-1.5 px-2.5 text-center">${zoneBadge}</td>
+                                            </tr>
+                                        `;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            renderSpurSpectrumSvg(ma);
+        }
+
+        function renderSpurSpectrumSvg(ma) {
+            const container = document.getElementById('spurSpectrumSvgContainer');
+            if (!container) return;
+
+            // Fenêtre fréquentielle centrée autour de fIF, fRF et fLO
+            const keyFreqs = [ma.fOut, ma.fIn, ma.fLo, ma.fImage, ...ma.spurs.slice(0, 10).map(s => s.freq)];
+            const minF = Math.max(0, Math.min(...keyFreqs) * 0.85);
+            const maxF = Math.max(...keyFreqs) * 1.12;
+
+            const width = 460, height = 210;
+            const pad = { top: 22, right: 16, bottom: 28, left: 38 };
+            const plotW = width - pad.left - pad.right;
+            const plotH = height - pad.top - pad.bottom;
+
+            const getX = (f) => pad.left + ((f - minF) / Math.max(maxF - minF, 1)) * plotW;
+            // Axe Y de 0 dBc (haut) à -100 dBc (bas)
+            const getY = (dbc) => pad.top + (Math.min(0, Math.max(-100, dbc)) / -100) * plotH;
+
+            // Zone grisée/colorée représentant la bande passante IF [passMin, passMax]
+            const xPass1 = Math.max(pad.left, getX(ma.passMin));
+            const xPass2 = Math.min(width - pad.right, getX(ma.passMax));
+            const passWidth = Math.max(6, xPass2 - xPass1);
+            const hasCritSpur = ma.inBandSpurs.some(s => s.levelDbc > appState.criteria.spur_inband_max);
+
+            // Ligne de seuil PASS/FAIL Spur In-Band
+            const yThresh = getY(appState.criteria.spur_inband_max);
+
+            // Raies des spurs
+            const spurLinesHtml = ma.spurs.map(sp => {
+                if (sp.freq < minF || sp.freq > maxF) return '';
+                const x = getX(sp.freq);
+                const y = getY(sp.isImage ? -12 : sp.levelDbc);
+                let color = '#10b981'; // Out-of-band
+                if (sp.zone === 'in-band') color = '#ef4444';
+                else if (sp.zone === 'near-band') color = '#f59e0b';
+                else if (sp.isImage) color = '#fb7185';
+
+                return `
+                    <g>
+                        <line x1="${x}" y1="${pad.top + plotH}" x2="${x}" y2="${y}" stroke="${color}" stroke-width="${sp.zone === 'in-band' ? 2.5 : 1.5}" />
+                        <circle cx="${x}" cy="${y}" r="2.5" fill="${color}">
+                            <title>${sp.formula} = ${sp.freq.toFixed(1)} MHz (${sp.levelDbc.toFixed(0)} dBc) [${sp.zone.toUpperCase()}]</title>
+                        </circle>
+                    </g>
+                `;
+            }).join('');
+
+            // Raie du signal utile IF (0 dBc)
+            const xIf = getX(ma.fOut);
+            const yIf = getY(0);
+
+            container.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+                    <!-- Grille horizontale dBc -->
+                    ${[0, -25, -50, -75, -100].map(db => {
+                        const y = getY(db);
+                        return `
+                            <line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="#1e293b" stroke-width="1"/>
+                            <text x="${pad.left - 5}" y="${y + 3}" text-anchor="end" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${db}</text>
+                        `;
+                    }).join('')}
+
+                    <!-- Fenêtre Bande IF -->
+                    <rect x="${xPass1}" y="${pad.top}" width="${passWidth}" height="${plotH}"
+                        fill="${hasCritSpur ? 'rgba(239,68,68,0.18)' : 'rgba(16,185,129,0.14)'}"
+                        stroke="${hasCritSpur ? '#ef4444' : '#10b981'}" stroke-dasharray="3,2" stroke-width="1"/>
+
+                    <!-- Ligne de seuil critère Spur -->
+                    <line x1="${pad.left}" y1="${yThresh}" x2="${width - pad.right}" y2="${yThresh}" stroke="#f43f5e" stroke-width="1" stroke-dasharray="4,3"/>
+                    <text x="${width - pad.right - 2}" y="${yThresh - 3}" text-anchor="end" fill="#fda4af" font-size="8" font-family="JetBrains Mono">Seuil ${appState.criteria.spur_inband_max} dBc</text>
+
+                    <!-- Raies des spurs -->
+                    ${spurLinesHtml}
+
+                    <!-- Signal Utile IF (0 dBc) -->
+                    <line x1="${xIf}" y1="${pad.top + plotH}" x2="${xIf}" y2="${yIf}" stroke="#6366f1" stroke-width="3"/>
+                    <circle cx="${xIf}" cy="${yIf}" r="3.5" fill="#818cf8"/>
+                    <text x="${xIf}" y="${pad.top - 6}" text-anchor="middle" fill="#a5b4fc" font-size="9" font-weight="bold" font-family="JetBrains Mono">IF ${ma.fOut.toFixed(0)}M</text>
+
+                    <!-- Axe X Fréquences -->
+                    <text x="${pad.left}" y="${height - 8}" text-anchor="start" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${minF.toFixed(0)} MHz</text>
+                    <text x="${width / 2}" y="${height - 8}" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="JetBrains Mono">Fréquence (MHz)</text>
+                    <text x="${width - pad.right}" y="${height - 8}" text-anchor="end" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${maxF.toFixed(0)} MHz</text>
+                </svg>
+            `;
+        }
+
+        // =========================================================================
+        // 7. RENDU DU TABLEAU DES ÉTAGES & GRAPHIQUES PROFILS
+        // =========================================================================
+
+        function renderStagesTable(stageResults) {
+            const tbody = document.getElementById('stagesTableBody');
+            if (stageResults.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="12" class="py-8 text-center text-slate-500">Chaîne vide. Ajoutez des composants ci-dessus.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = stageResults.map((st, idx) => {
+                const meta = COMPONENT_META[st.type] || COMPONENT_META['Connecteur'];
+                const rowOpacity = st.enabled ? '' : 'opacity-40 bg-slate-950/50';
+                const isSelectedMixer = st.isMixer && st.id === appState.selectedMixerId;
+
+                const typeOptions = Object.keys(COMPONENT_META).map(t => 
+                    `<option value="${t}" ${st.type === t ? 'selected' : ''}>${t}</option>`
+                ).join('');
+
+                return `
+                    <tr class="hover:bg-slate-800/40 transition ${rowOpacity} ${isSelectedMixer ? 'bg-indigo-950/25' : ''}">
+                        <td class="py-2 px-2 text-center font-mono text-slate-400">${idx + 1}</td>
+                        <td class="py-2 px-1.5 text-center">
+                            <input type="checkbox" ${st.enabled ? 'checked' : ''} onchange="toggleStage(${idx})"
+                                class="w-4 h-4 rounded accent-cyan-500 cursor-pointer" title="Activer / Bypass">
+                        </td>
+                        <td class="py-2 px-2">
+                            <div class="flex items-center gap-1 mb-1">
+                                <input type="text" value="${st.name}" onchange="updateStage(${idx}, 'name', this.value)"
+                                    class="bg-slate-800/90 border border-slate-700 focus:border-cyan-500 rounded px-2 py-1 text-xs text-white font-medium w-full outline-none">
+                                ${st.isMixer ? `<button onclick="selectMixer(${st.id})" class="px-1.5 py-1 rounded bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 text-[10px] font-mono shrink-0" title="Analyser les spurs de ce mixer">Spurs</button>` : ''}
+                            </div>
+                            <select onchange="updateStage(${idx}, 'type', this.value)"
+                                class="bg-slate-900 border border-slate-800 rounded px-1.5 py-0.5 text-[10px] font-mono text-slate-300 outline-none w-full">
+                                ${typeOptions}
+                            </select>
+                        </td>
+                        <td class="py-2 px-2 text-right">
+                            <input type="number" step="0.5" value="${st.gain}" onchange="updateStage(${idx}, 'gain', this.value)"
+                                class="w-16 bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded px-2 py-1 text-right font-mono text-xs ${st.gain >= 0 ? 'text-emerald-300' : 'text-amber-300'} outline-none">
+                        </td>
+                        <td class="py-2 px-2 text-right">
+                            <input type="number" step="0.1" min="0" value="${st.isDigital ? 0 : st.nf}" ${st.isDigital ? 'disabled' : ''}
+                                onchange="updateStage(${idx}, 'nf', this.value)"
+                                class="w-14 bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded px-1.5 py-1 text-right font-mono text-xs text-white disabled:opacity-40 outline-none">
+                        </td>
+                        <td class="py-2 px-2 text-right">
+                            <input type="number" step="0.5" value="${st.op1db}" ${st.isDigital ? 'disabled' : ''}
+                                onchange="updateStage(${idx}, 'op1db', this.value)"
+                                class="w-16 bg-slate-800 border border-slate-700 focus:border-cyan-500 rounded px-2 py-1 text-right font-mono text-xs text-slate-200 disabled:opacity-40 outline-none">
+                        </td>
+
+                        <!-- Colonnes cumulées -->
+                        <td class="py-2 px-2 text-right font-mono font-semibold text-indigo-300 bg-slate-900/60 border-l border-slate-800">
+                            ${st.freqOutMhz.toFixed(1)}
+                        </td>
+                        <td class="py-2 px-2 text-right font-mono font-semibold text-cyan-300 bg-slate-900/60">
+                            ${st.gCumDb >= 0 ? '+' : ''}${st.gCumDb.toFixed(1)}
+                        </td>
+                        <td class="py-2 px-2 text-right font-mono font-semibold text-amber-300 bg-slate-900/60">
+                            ${st.nfCumDb.toFixed(2)}
+                        </td>
+                        <td class="py-2 px-2 text-right font-mono ${st.isDigital ? 'text-purple-300' : 'text-emerald-300'} bg-slate-900/60">
+                            ${st.pSigOutDbm.toFixed(1)}
+                        </td>
+                        <td class="py-2 px-2 text-right font-mono bg-slate-900/60 ${st.satMarginDb < 0 ? 'text-red-400 font-bold' : (st.satMarginDb < appState.criteria.sat_margin_min ? 'text-amber-300' : 'text-slate-300')}">
+                            ${st.satMarginDb > 50 ? '> 50' : (st.satMarginDb >= 0 ? '+' : '') + st.satMarginDb.toFixed(1)}
+                        </td>
+
+                        <!-- Actions -->
+                        <td class="py-2 px-2 text-center">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="moveStage(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1 text-slate-400 hover:text-white disabled:opacity-25" title="Monter"><i class="fa-solid fa-arrow-up"></i></button>
+                                <button onclick="moveStage(${idx}, 1)" ${idx === stageResults.length - 1 ? 'disabled' : ''} class="p-1 text-slate-400 hover:text-white disabled:opacity-25" title="Descendre"><i class="fa-solid fa-arrow-down"></i></button>
+                                <button onclick="removeStage(${idx})" class="p-1 text-slate-400 hover:text-red-400" title="Supprimer"><i class="fa-solid fa-trash-can"></i></button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderPowerChart(results) {
+            const container = document.getElementById('powerChartContainer');
+            const stages = results.stages;
+
+            const labels = ['Ant', ...stages.map((_, i) => `#${i + 1}`)];
+            const pSigData = [appState.system.pin, ...stages.map(s => s.pSigOutDbm)];
+            const pBlockerData = [appState.system.pin_max, ...stages.map(s => s.pBlockerOutDbm)];
+            const op1dbData = [stages.length > 0 ? stages[0].op1db : 20, ...stages.map(s => s.isDigital ? appState.system.adc_fs : s.op1db)];
+
+            const allVals = [...pSigData, ...pBlockerData, ...op1dbData.filter(v => v < 60)];
+            const minY = Math.floor((Math.min(...allVals) - 10) / 10) * 10;
+            const maxY = Math.ceil((Math.max(...allVals) + 10) / 10) * 10;
+
+            const width = 480, height = 225;
+            const pad = { top: 26, right: 16, bottom: 28, left: 40 };
+            const plotW = width - pad.left - pad.right;
+            const plotH = height - pad.top - pad.bottom;
+
+            const getX = (i) => pad.left + (labels.length > 1 ? (i / (labels.length - 1)) * plotW : plotW / 2);
+            const getY = (val) => pad.top + plotH - ((Math.min(val, maxY) - minY) / Math.max(maxY - minY, 1)) * plotH;
+            const makePath = (arr) => arr.map((v, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(v).toFixed(1)}`).join(' ');
+
+            let gridHtml = '';
+            const stepY = Math.max(10, Math.round((maxY - minY) / 5 / 10) * 10);
+            for (let yVal = minY; yVal <= maxY; yVal += stepY) {
+                const y = getY(yVal);
+                gridHtml += `<line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="#1e293b"/><text x="${pad.left - 5}" y="${y + 3}" text-anchor="end" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${yVal}</text>`;
+            }
+
+            const xLabelsHtml = labels.map((lbl, i) => `<text x="${getX(i)}" y="${height - 8}" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="JetBrains Mono">${lbl}</text>`).join('');
+
+            container.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+                    ${gridHtml}
+                    ${xLabelsHtml}
+                    <path d="${makePath(op1dbData)}" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="4,3"/>
+                    <path d="${makePath(pBlockerData)}" fill="none" stroke="#f59e0b" stroke-width="2"/>
+                    <path d="${makePath(pSigData)}" fill="none" stroke="#06b6d4" stroke-width="2.5"/>
+                    <g transform="translate(${pad.left}, 12)" font-size="8.5" font-family="Inter">
+                        <circle cx="0" cy="-3" r="3" fill="#06b6d4"/><text x="6" y="0" fill="#cbd5e1">Signal Utile</text>
+                        <circle cx="68" cy="-3" r="3" fill="#f59e0b"/><text x="74" y="0" fill="#cbd5e1">Signal Fort</text>
+                        <circle cx="135" cy="-3" r="3" fill="#ef4444"/><text x="141" y="0" fill="#cbd5e1">Plafond OP1dB</text>
+                    </g>
+                </svg>
+            `;
+        }
+
+        function renderNfChart(results) {
+            const container = document.getElementById('nfChartContainer');
+            const stages = results.stages;
+
+            const labels = ['Ant', ...stages.map((_, i) => `#${i + 1}`)];
+            const gainData = [0, ...stages.map(s => s.gCumDb)];
+            const nfData = [0, ...stages.map(s => s.nfCumDb)];
+
+            const allVals = [...gainData, ...nfData];
+            const minY = Math.floor((Math.min(...allVals) - 5) / 5) * 5;
+            const maxY = Math.ceil((Math.max(...allVals) + 5) / 5) * 5;
+
+            const width = 480, height = 225;
+            const pad = { top: 26, right: 16, bottom: 28, left: 40 };
+            const plotW = width - pad.left - pad.right;
+            const plotH = height - pad.top - pad.bottom;
+
+            const getX = (i) => pad.left + (labels.length > 1 ? (i / (labels.length - 1)) * plotW : plotW / 2);
+            const getY = (val) => pad.top + plotH - ((val - minY) / Math.max(maxY - minY, 1)) * plotH;
+            const makePath = (arr) => arr.map((v, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(v).toFixed(1)}`).join(' ');
+
+            let gridHtml = '';
+            const stepY = Math.max(5, Math.round((maxY - minY) / 5 / 5) * 5);
+            for (let yVal = minY; yVal <= maxY; yVal += stepY) {
+                const y = getY(yVal);
+                gridHtml += `<line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="#1e293b"/><text x="${pad.left - 5}" y="${y + 3}" text-anchor="end" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">${yVal}</text>`;
+            }
+
+            const xLabelsHtml = labels.map((lbl, i) => `<text x="${getX(i)}" y="${height - 8}" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="JetBrains Mono">${lbl}</text>`).join('');
+
+            container.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+                    ${gridHtml}
+                    ${xLabelsHtml}
+                    <path d="${makePath(gainData)}" fill="none" stroke="#10b981" stroke-width="2.5"/>
+                    <path d="${makePath(nfData)}" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+                    <g transform="translate(${pad.left}, 12)" font-size="8.5" font-family="Inter">
+                        <circle cx="0" cy="-3" r="3" fill="#10b981"/><text x="6" y="0" fill="#cbd5e1">Gain Cumulé (dB)</text>
+                        <circle cx="105" cy="-3" r="3" fill="#f59e0b"/><text x="111" y="0" fill="#cbd5e1">Facteur de Bruit NF (dB)</text>
+                    </g>
+                </svg>
+            `;
+        }
+
+        // =========================================================================
+        // 8. ACTIONS UTILISATEUR
+        // =========================================================================
+
+        function updateSystemParam(key, val) {
+            const num = parseFloat(val);
+            if (!isNaN(num)) {
+                appState.system[key] = num;
+                renderAll();
+            }
+        }
+
+        function updateCriterion(key, val) {
+            const num = parseFloat(val);
+            if (!isNaN(num)) {
+                appState.criteria[key] = num;
+                renderAll();
+            }
+        }
+
+        function selectMixer(mixerId) {
+            appState.selectedMixerId = mixerId;
+            renderAll();
+        }
+
+        function updateMixerParam(stageIndex, field, val) {
+            const st = appState.stages[stageIndex];
+            if (!st) return;
+            if (field === 'mixerMode' || field === 'loInjection') {
+                st[field] = val;
+            } else {
+                const num = parseFloat(val);
+                if (!isNaN(num) && num > 0) st[field] = num;
+            }
+            renderAll();
+        }
+
+        function updateStage(index, field, val) {
+            const st = appState.stages[index];
+            if (field === 'name') {
+                st.name = val;
+            } else if (field === 'type') {
+                st.type = val;
+                if (val === 'Atténuateur Num') st.nf = 0;
+                if (val === 'Mixer' && !st.mixerMode) {
+                    st.mixerMode = 'down';
+                    st.loInjection = 'high';
+                    st.targetIf = 140.0;
+                    st.ifBw = appState.system.bw;
+                    appState.selectedMixerId = st.id;
+                }
+            } else {
+                const num = parseFloat(val);
+                if (!isNaN(num)) {
+                    st[field] = num;
+                    const meta = COMPONENT_META[st.type];
+                    if (field === 'gain' && meta && (meta.domain === 'passive' || meta.domain === 'atten_a')) {
+                        st.nf = num < 0 ? Math.abs(num) : 0;
+                    }
+                }
+            }
+            renderAll();
+        }
+
+        function setAgcSlider(index, sliderVal, isAtten) {
+            const num = parseFloat(sliderVal);
+            if (isNaN(num)) return;
+            const st = appState.stages[index];
+            if (isAtten) {
+                st.gain = -Math.abs(num);
+                st.nf = st.type === 'Atténuateur Num' ? 0 : Math.abs(num);
+            } else {
+                st.gain = num;
+            }
+            renderAll();
+        }
+
+        function stepAgc(index, delta, isAtten) {
+            const st = appState.stages[index];
+            if (isAtten) {
+                const nextAtten = Math.max(0, Math.min(31.5, Math.abs(st.gain) + delta));
+                st.gain = -nextAtten;
+                st.nf = st.type === 'Atténuateur Num' ? 0 : nextAtten;
+            } else {
+                st.gain = Math.max(-10, Math.min(45, st.gain + delta));
+            }
+            renderAll();
+        }
+
+        function toggleStage(index) {
+            appState.stages[index].enabled = !appState.stages[index].enabled;
+            renderAll();
+        }
+
+        function addStage(type) {
+            const newId = Date.now();
+            const templates = {
+                'Connecteur':      { name: 'Connecteur RF (SMA)', gain: -0.2, nf: 0.2, op1db: 50.0 },
+                'PCB Loss':        { name: 'Piste PCB RF', gain: -0.5, nf: 0.5, op1db: 50.0 },
+                'Filtre RF/IF':    { name: 'Filtre Passe-Bande', gain: -1.5, nf: 1.5, op1db: 30.0 },
+                'LNA':             { name: 'LNA Faible Bruit', gain: 18.0, nf: 1.1, op1db: 12.0 },
+                'Atténuateur Ana': { name: 'Atténuateur Analogique', gain: -3.0, nf: 3.0, op1db: 28.0 },
+                'Mixer':           { name: 'Mixer Downconverter', gain: -6.5, nf: 7.0, op1db: 10.0, mixerMode: 'down', loInjection: 'high', targetIf: 140.0, customLo: 2590.0, ifBw: 25.0 },
+                'VGA / Ampli IF':  { name: 'Ampli VGA / IF', gain: 20.0, nf: 4.5, op1db: 16.0 },
+                'ADC':             { name: 'Entrée ADC', gain: 0.0, nf: 18.0, op1db: appState.system.adc_fs },
+                'Atténuateur Num': { name: 'Atténuateur Numérique', gain: -3.0, nf: 0.0, op1db: 99.0 }
+            };
+            const tpl = templates[type] || templates['Connecteur'];
+            appState.stages.push({ id: newId, enabled: true, type, ...tpl });
+            if (type === 'Mixer') appState.selectedMixerId = newId;
+            renderAll();
+            showToast(`"${tpl.name}" ajouté à la chaîne.`, 'info');
+        }
+
+        function removeStage(index) {
+            const removed = appState.stages.splice(index, 1)[0];
+            renderAll();
+            showToast(`"${removed.name}" supprimé.`, 'warning');
+        }
+
+        function moveStage(index, dir) {
+            const next = index + dir;
+            if (next < 0 || next >= appState.stages.length) return;
+            [appState.stages[index], appState.stages[next]] = [appState.stages[next], appState.stages[index]];
+            renderAll();
+        }
+
+        function loadPreset(key) {
+            const p = PRESETS[key];
+            if (!p) return;
+            appState.system = JSON.parse(JSON.stringify(p.system));
+            appState.criteria = JSON.parse(JSON.stringify(p.criteria));
+            appState.stages = JSON.parse(JSON.stringify(p.stages));
+
+            const firstMixer = appState.stages.find(s => s.type === 'Mixer');
+            appState.selectedMixerId = firstMixer ? firstMixer.id : null;
+
+            document.getElementById('sys_freq_rf').value = appState.system.freq_rf;
+            document.getElementById('sys_bw').value = appState.system.bw;
+            document.getElementById('sys_pin').value = appState.system.pin;
+            document.getElementById('sys_pin_max').value = appState.system.pin_max;
+            document.getElementById('sys_snr_req').value = appState.system.snr_req;
+            document.getElementById('sys_adc_fs').value = appState.system.adc_fs;
+
+            renderAll();
+        }
+
+        function exportJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appState, null, 2));
+            const a = document.createElement('a');
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `rf_rx_spurs_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast("Configuration sauvegardée en JSON.", "success");
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (parsed.system && parsed.criteria && Array.isArray(parsed.stages)) {
+                        appState = parsed;
+                        document.getElementById('sys_freq_rf').value = appState.system.freq_rf;
+                        document.getElementById('sys_bw').value = appState.system.bw;
+                        document.getElementById('sys_pin').value = appState.system.pin;
+                        document.getElementById('sys_pin_max').value = appState.system.pin_max;
+                        document.getElementById('sys_snr_req').value = appState.system.snr_req;
+                        document.getElementById('sys_adc_fs').value = appState.system.adc_fs;
+                        renderAll();
+                        showToast("Chaîne chargée avec succès.", "success");
+                    } else {
+                        showToast("Fichier JSON invalide.", "error");
+                    }
+                } catch {
+                    showToast("Erreur de lecture du fichier.", "error");
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const styles = {
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                error: 'bg-red-950/95 border-red-500/50 text-red-200',
+                warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                info: 'bg-slate-900/95 border-cyan-500/50 text-cyan-200'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium transition-all duration-300 ${styles[type] || styles.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // =========================================================================
+        // BIBLIOTHÈQUE D'ARCHITECTURES (localStorage) + SAUVEGARDE AUTO
+        // =========================================================================
+        const LIB_KEY = 'rfbudget.lib.v1', AUTO_KEY = 'rfbudget.auto.v1';
+        const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+        const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+        const clone = o => JSON.parse(JSON.stringify(o));
+        const escH = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+        function applyState(s) {
+            if (!s || !s.system || !s.criteria || !Array.isArray(s.stages)) return false;
+            appState = clone(s);
+            const m = appState.stages.find(x => x.type === 'Mixer');
+            if (!appState.stages.some(x => x.id === appState.selectedMixerId)) appState.selectedMixerId = m ? m.id : null;
+            [['freq_rf','sys_freq_rf'],['bw','sys_bw'],['pin','sys_pin'],['pin_max','sys_pin_max'],['snr_req','sys_snr_req'],['adc_fs','sys_adc_fs']]
+                .forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.value = appState.system[k]; });
+            renderAll();
+            return true;
+        }
+
+        // Évalue une architecture sauvegardée sans toucher à l'état courant
+        function quickEval(state) {
+            const keep = appState;
+            try {
+                appState = clone(state);
+                const r = calculateCascade(), c = evaluateSystem(r.summary);
+                return { ok: c.filter(x => x.pass).length, n: c.length, nf: r.summary.totalNf, sens: r.summary.sensitivity, gain: r.summary.totalGain };
+            } catch { return null; } finally { appState = keep; }
+        }
+
+        let _autoT = null;
+        const _renderAll = renderAll;
+        renderAll = function () {
+            _renderAll();
+            clearTimeout(_autoT);
+            _autoT = setTimeout(() => lsSet(AUTO_KEY, appState), 400);
+        };
+
+        function saveArchitecture() {
+            const input = document.getElementById('libName');
+            const name = (input.value || '').trim();
+            if (!name) { showToast("Donnez un nom à l’architecture.", 'warning'); input.focus(); return; }
+            const lib = lsGet(LIB_KEY, []);
+            const i = lib.findIndex(a => a.name === name);
+            const entry = { id: i >= 0 ? lib[i].id : Date.now(), name, saved: new Date().toISOString(), state: clone(appState) };
+            if (i >= 0) lib[i] = entry; else lib.unshift(entry);
+            if (!lsSet(LIB_KEY, lib)) { showToast("Stockage du navigateur indisponible.", 'error'); return; }
+            showToast(i >= 0 ? `« ${name} » mise à jour.` : `« ${name} » enregistrée.`, 'success');
+            input.value = '';
+            renderLibrary();
+        }
+        function libAction(id, act) {
+            let lib = lsGet(LIB_KEY, []);
+            const a = lib.find(x => x.id === id);
+            if (!a) return;
+            if (act === 'load') { applyState(a.state); closeLibrary(); showToast(`« ${a.name} » chargée.`, 'success'); return; }
+            if (act === 'dup') { lib.unshift({ ...clone(a), id: Date.now(), name: a.name + ' (copie)', saved: new Date().toISOString() }); }
+            if (act === 'del') { if (!confirm(`Supprimer « ${a.name} » ?`)) return; lib = lib.filter(x => x.id !== id); }
+            lsSet(LIB_KEY, lib);
+            renderLibrary();
+        }
+        function exportLibrary() {
+            const blob = new Blob([JSON.stringify({ rfbudgetLibrary: 1, items: lsGet(LIB_KEY, []) }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `rf_architectures_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a); a.click(); a.remove();
+        }
+        function importLibrary(ev) {
+            const f = ev.target.files[0]; if (!f) return;
+            const rd = new FileReader();
+            rd.onload = e => {
+                try {
+                    const j = JSON.parse(e.target.result);
+                    const items = (j.items || []).filter(x => x && x.name && x.state && x.state.stages);
+                    if (!items.length) throw 0;
+                    const lib = lsGet(LIB_KEY, []);
+                    items.forEach(it => { it.id = Date.now() + Math.random(); lib.push(it); });
+                    lsSet(LIB_KEY, lib);
+                    renderLibrary();
+                    showToast(`${items.length} architecture(s) importée(s).`, 'success');
+                } catch { showToast("Fichier de bibliothèque invalide.", 'error'); }
+            };
+            rd.readAsText(f); ev.target.value = '';
+        }
+
+        function renderLibrary() {
+            const lib = lsGet(LIB_KEY, []);
+            const box = document.getElementById('libList');
+            if (!box) return;
+            box.innerHTML = lib.length ? lib.map(a => {
+                const q = quickEval(a.state);
+                const badge = q ? `<span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold ${q.ok === q.n ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${q.ok === q.n ? 'PASS' : 'FAIL'} ${q.ok}/${q.n}</span>` : '';
+                const kpi = q ? `NF ${q.nf.toFixed(2)} dB · Sens. ${q.sens.toFixed(1)} dBm · Gain ${q.gain.toFixed(1)} dB` : '';
+                return `<div class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-800">
+                    <div class="flex-1 min-w-[180px]"><div class="text-sm font-semibold text-white">${escH(a.name)} ${badge}</div>
+                    <div class="text-[11px] font-mono text-slate-400">${kpi}</div>
+                    <div class="text-[10px] text-slate-500">${new Date(a.saved).toLocaleString('fr-FR')}</div></div>
+                    <button onclick="libAction(${a.id},'load')" class="px-2.5 py-1 text-xs rounded-md bg-cyan-600 hover:bg-cyan-500 text-white">Charger</button>
+                    <button onclick="libAction(${a.id},'dup')" class="px-2.5 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700">Dupliquer</button>
+                    <button onclick="libAction(${a.id},'del')" class="px-2.5 py-1 text-xs rounded-md bg-slate-800 hover:bg-rose-900 border border-slate-700 text-rose-300">Supprimer</button></div>`;
+            }).join('') : '<p class="text-sm text-slate-400 py-4">Aucune architecture enregistrée. Donnez un nom ci-dessus et enregistrez la chaîne courante.</p>';
+        }
+        function closeLibrary() { const m = document.getElementById('libModal'); if (m) m.remove(); }
+        function openLibrary() {
+            if (document.getElementById('libModal')) return;
+            const m = document.createElement('div');
+            m.id = 'libModal';
+            m.className = 'fixed inset-0 z-50 bg-black/70 flex items-start sm:items-center justify-center p-3 overflow-y-auto';
+            m.innerHTML = `<div class="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-4" role="dialog" aria-label="Mes architectures">
+                <div class="flex items-center justify-between mb-3"><h2 class="text-base font-bold text-white">Mes architectures</h2>
+                <button onclick="closeLibrary()" class="px-2 py-1 text-slate-400 hover:text-white" aria-label="Fermer">✕</button></div>
+                <div class="flex gap-2 mb-3"><input id="libName" placeholder="Nom (ex. Rx 5G n78 v3)" class="flex-1 bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5 text-sm text-white" onkeydown="if(event.key==='Enter')saveArchitecture()">
+                <button onclick="saveArchitecture()" class="px-3 py-1.5 text-sm font-semibold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white">Enregistrer la chaîne actuelle</button></div>
+                <div id="libList" class="max-h-[50vh] overflow-y-auto"></div>
+                <div class="flex gap-2 mt-3 pt-3 border-t border-slate-800">
+                <button onclick="exportLibrary()" class="px-3 py-1.5 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700">Exporter la bibliothèque</button>
+                <label class="px-3 py-1.5 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">Importer<input type="file" accept=".json" class="hidden" onchange="importLibrary(event)"></label></div></div>`;
+            m.addEventListener('click', e => { if (e.target === m) closeLibrary(); });
+            document.body.appendChild(m);
+            renderLibrary();
+            document.getElementById('libName').focus();
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLibrary(); });
+
+        function initLibraryUi() {
+            const anchor = document.getElementById('importJsonInput').closest('label');
+            const b = document.createElement('button');
+            b.className = 'px-3 py-1.5 bg-cyan-700 hover:bg-cyan-600 text-white border border-cyan-500/50 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition';
+            b.innerHTML = '<i class="fa-solid fa-folder-open"></i><span>Mes architectures</span>';
+            b.onclick = openLibrary;
+            anchor.parentElement.insertBefore(b, anchor.parentElement.firstChild);
+        }
+
+        window.onload = function() {
+            loadPreset('sub6_pass');
+            initLibraryUi();
+            const auto = lsGet(AUTO_KEY, null);
+            if (auto && applyState(auto)) showToast('Dernière session restaurée.', 'info');
+        };
+    </script>
+    <script>
+        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+        }
+    </script>
+</body>
+</html>
